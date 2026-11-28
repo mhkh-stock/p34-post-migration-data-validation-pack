@@ -1,0 +1,235 @@
+{
+  "seed": 34,
+  "scenario": "Beas Mart \u2014 fictional general store, Faisalabad (SAMPLE)",
+  "companion": "P29 audited the move BEFORE it happened (readiness). P34 validates AFTER it happened (did anything break?).",
+  "planted_defects": {
+    "dropped": [
+      {
+        "sale_id": "S-0010",
+        "month": "2026-01",
+        "line_amount_pkr": 14848,
+        "product": "Pressure Cooker"
+      },
+      {
+        "sale_id": "S-0060",
+        "month": "2026-01",
+        "line_amount_pkr": 3038,
+        "product": "Basmati Rice 5kg"
+      },
+      {
+        "sale_id": "S-0158",
+        "month": "2026-02",
+        "line_amount_pkr": 12498,
+        "product": "Dinner Set 32pc"
+      },
+      {
+        "sale_id": "S-0208",
+        "month": "2026-02",
+        "line_amount_pkr": 2016,
+        "product": "Hair Oil"
+      },
+      {
+        "sale_id": "S-0310",
+        "month": "2026-03",
+        "line_amount_pkr": 7060,
+        "product": "Kurti 2pc"
+      },
+      {
+        "sale_id": "S-0360",
+        "month": "2026-03",
+        "line_amount_pkr": 2042,
+        "product": "Kids Suit"
+      },
+      {
+        "sale_id": "S-0460",
+        "month": "2026-04",
+        "line_amount_pkr": 22289,
+        "product": "Microwave Oven"
+      },
+      {
+        "sale_id": "S-0510",
+        "month": "2026-04",
+        "line_amount_pkr": 1732,
+        "product": "Face Cream"
+      },
+      {
+        "sale_id": "S-0610",
+        "month": "2026-05",
+        "line_amount_pkr": 17398,
+        "product": "Air Cooler"
+      },
+      {
+        "sale_id": "S-0660",
+        "month": "2026-05",
+        "line_amount_pkr": 5448,
+        "product": "Winter Shawl"
+      },
+      {
+        "sale_id": "S-0760",
+        "month": "2026-06",
+        "line_amount_pkr": 2374,
+        "product": "Atta 10kg"
+      },
+      {
+        "sale_id": "S-0810",
+        "month": "2026-06",
+        "line_amount_pkr": 981,
+        "product": "Hair Oil"
+      }
+    ],
+    "amount_altered": [
+      {
+        "sale_id": "S-0051",
+        "month": "2026-01",
+        "legacy_amount_pkr": 8934,
+        "migrated_amount_pkr": 8219,
+        "delta_pkr": -715
+      },
+      {
+        "sale_id": "S-0069",
+        "month": "2026-01",
+        "legacy_amount_pkr": 8549,
+        "migrated_amount_pkr": 7697,
+        "delta_pkr": -852
+      },
+      {
+        "sale_id": "S-0152",
+        "month": "2026-02",
+        "legacy_amount_pkr": 5232,
+        "migrated_amount_pkr": 5064,
+        "delta_pkr": -168
+      },
+      {
+        "sale_id": "S-0263",
+        "month": "2026-02",
+        "legacy_amount_pkr": 22544,
+        "migrated_amount_pkr": 22692,
+        "delta_pkr": 148
+      },
+      {
+        "sale_id": "S-0319",
+        "month": "2026-03",
+        "legacy_amount_pkr": 5920,
+        "migrated_amount_pkr": 6655,
+        "delta_pkr": 735
+      },
+      {
+        "sale_id": "S-0566",
+        "month": "2026-04",
+        "legacy_amount_pkr": 6778,
+        "migrated_amount_pkr": 5924,
+        "delta_pkr": -854
+      },
+      {
+        "sale_id": "S-0586",
+        "month": "2026-04",
+        "legacy_amount_pkr": 8762,
+        "migrated_amount_pkr": 8959,
+        "delta_pkr": 197
+      },
+      {
+        "sale_id": "S-0799",
+        "month": "2026-06",
+        "legacy_amount_pkr": 6332,
+        "migrated_amount_pkr": 5856,
+        "delta_pkr": -476
+      }
+    ],
+    "truncated_text": [
+      {
+        "sale_id": "S-0005",
+        "month": "2026-01",
+        "legacy_product": "Cooking Oil 5L",
+        "migrated_product": "Cooking Oil"
+      },
+      {
+        "sale_id": "S-0249",
+        "month": "2026-02",
+        "legacy_product": "Pressure Cooker",
+        "migrated_product": "Pressure Coo"
+      },
+      {
+        "sale_id": "S-0312",
+        "month": "2026-03",
+        "legacy_product": "Non-stick Cookware Set",
+        "migrated_product": "Non-stick Co"
+      },
+      {
+        "sale_id": "S-0392",
+        "month": "2026-03",
+        "legacy_product": "Cooking Oil 5L",
+        "migrated_product": "Cooking Oil"
+      },
+      {
+        "sale_id": "S-0623",
+        "month": "2026-05",
+        "legacy_product": "Pressure Cooker",
+        "migrated_product": "Pressure Coo"
+      },
+      {
+        "sale_id": "S-0832",
+        "month": "2026-06",
+        "legacy_product": "Cooking Oil 5L",
+        "migrated_product": "Cooking Oil"
+      }
+    ],
+    "duplicate_keys": [
+      {
+        "sale_id": "S-0467",
+        "month": "2026-04",
+        "line_amount_pkr": 5262,
+        "occurrences_in_target": 2
+      },
+      {
+        "sale_id": "S-0584",
+        "month": "2026-04",
+        "line_amount_pkr": 3702,
+        "occurrences_in_target": 2
+      }
+    ],
+    "type_drift": [
+      {
+        "sale_id": "S-0244",
+        "month": "2026-02",
+        "legacy_sale_date": "2026-02-17",
+        "migrated_sale_date": "17/02/2026"
+      },
+      {
+        "sale_id": "S-0316",
+        "month": "2026-03",
+        "legacy_sale_date": "2026-03-04",
+        "migrated_sale_date": "04/03/2026"
+      },
+      {
+        "sale_id": "S-0458",
+        "month": "2026-04",
+        "legacy_sale_date": "2026-04-02",
+        "migrated_sale_date": "02/04/2026"
+      },
+      {
+        "sale_id": "S-0648",
+        "month": "2026-05",
+        "legacy_sale_date": "2026-05-09",
+        "migrated_sale_date": "09/05/2026"
+      }
+    ]
+  },
+  "counts": {
+    "legacy_rows": 900,
+    "migrated_rows": 890,
+    "dropped": 12,
+    "amount_altered": 8,
+    "truncated_text": 6,
+    "duplicate_keys": 2,
+    "type_drift": 4,
+    "total_defects": 32
+  },
+  "totals": {
+    "legacy_revenue_pkr": 9584680,
+    "migrated_revenue_pkr": 9499935,
+    "dropped_revenue_pkr": 91724,
+    "duplicate_revenue_pkr": 8964,
+    "amount_delta_sum_pkr": -1985,
+    "revenue_bridge_check_pkr": 9499935
+  }
+}

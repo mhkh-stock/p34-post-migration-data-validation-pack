@@ -1,0 +1,7 @@
+# Pinned to the exact versions that built this delivery (verified Nov 2026).
+openpyxl==3.1.2
+reportlab==5.0.1
+matplotlib==3.6.3
+# Python 3.12. Data loading, reconciliation and the verdict are SQL +
+# stdlib; openpyxl is used only by the workbook build and its checks,
+# reportlab + matplotlib only by the sign-off PDF and the charts.

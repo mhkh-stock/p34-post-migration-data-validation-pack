@@ -1,0 +1,993 @@
+{
+  "project": "P34 \u2014 Post-Migration Data Validation Pack",
+  "client_sample": "Beas Mart \u2014 fictional general store, Faisalabad (SAMPLE data)",
+  "period": "January\u2013June 2026",
+  "generated_from": "data/processed/beas.db (seed 34, deterministic)",
+  "companion": "P29 audited this move BEFORE it happened (readiness). P34 validates AFTER it happened (did anything break?).",
+  "verdict": "NO-GO",
+  "verdict_rule": {
+    "no_go_if": "dropped revenue > 0.5% of legacy revenue, OR any amount differs, OR any key is duplicated",
+    "conditional_go_if": "only cosmetic defects remain (truncated text, drifted date format)",
+    "go_if": "zero defects of any kind",
+    "dropped_revenue_pct_limit": 0.5
+  },
+  "verdict_reasons": [
+    "dropped revenue PKR 91,724 is 0.96% of legacy revenue \u2014 above the 0.5% limit",
+    "8 amounts changed in the move (total absolute difference PKR 4,145)",
+    "2 keys duplicated in the target \u2014 revenue counted twice"
+  ],
+  "counts": {
+    "legacy_rows": 900,
+    "migrated_rows": 890,
+    "matched_keys": 888,
+    "checksum_match": 870,
+    "checksum_mismatch": 18,
+    "dropped_keys": 12,
+    "duplicate_keys": 2,
+    "amount_diffs": 8,
+    "qty_diffs": 0,
+    "type_drift_rows": 4,
+    "amount_arith_failures": 8,
+    "total_defects": 32
+  },
+  "defects_by_class": {
+    "amount_altered": 8,
+    "dropped_row": 12,
+    "truncated_text": 6,
+    "type_drift": 4,
+    "duplicate_key": 2
+  },
+  "revenue": {
+    "legacy_revenue_pkr": 9584680.0,
+    "migrated_revenue_pkr": 9499935.0,
+    "revenue_diff_pkr": -84745.0,
+    "revenue_diff_pct": -0.88,
+    "dropped_revenue_pkr": 91724.0,
+    "dropped_revenue_pct": 0.96,
+    "amount_delta_sum_pkr": -1985.0,
+    "total_abs_amount_diff_pkr": 4145.0,
+    "duplicate_revenue_pkr": 8964.0
+  },
+  "monthly": [
+    {
+      "month": "2026-01",
+      "legacy_rows": 148,
+      "target_rows": 146,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 1598285.0,
+      "target_revenue_pkr": 1578832.0,
+      "revenue_diff_pkr": -19453.0,
+      "revenue_diff_pct": -1.22
+    },
+    {
+      "month": "2026-02",
+      "legacy_rows": 152,
+      "target_rows": 150,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 1622915.0,
+      "target_revenue_pkr": 1608381.0,
+      "revenue_diff_pkr": -14534.0,
+      "revenue_diff_pct": -0.9
+    },
+    {
+      "month": "2026-03",
+      "legacy_rows": 150,
+      "target_rows": 148,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 1414303.0,
+      "target_revenue_pkr": 1405936.0,
+      "revenue_diff_pkr": -8367.0,
+      "revenue_diff_pct": -0.59
+    },
+    {
+      "month": "2026-04",
+      "legacy_rows": 150,
+      "target_rows": 150,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 1511148.0,
+      "target_revenue_pkr": 1495434.0,
+      "revenue_diff_pkr": -15714.0,
+      "revenue_diff_pct": -1.04
+    },
+    {
+      "month": "2026-05",
+      "legacy_rows": 150,
+      "target_rows": 148,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 1821945.0,
+      "target_revenue_pkr": 1799099.0,
+      "revenue_diff_pkr": -22846.0,
+      "revenue_diff_pct": -1.25
+    },
+    {
+      "month": "2026-06",
+      "legacy_rows": 150,
+      "target_rows": 148,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 1616084.0,
+      "target_revenue_pkr": 1612253.0,
+      "revenue_diff_pkr": -3831.0,
+      "revenue_diff_pct": -0.24
+    }
+  ],
+  "monthly_category": [
+    {
+      "month": "2026-01",
+      "category": "Beauty & Care",
+      "legacy_rows": 15,
+      "target_rows": 15,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 46051.0,
+      "target_revenue_pkr": 45336.0,
+      "revenue_diff_pkr": -715.0,
+      "revenue_diff_pct": -1.55
+    },
+    {
+      "month": "2026-01",
+      "category": "Clothing",
+      "legacy_rows": 36,
+      "target_rows": 36,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 167542.0,
+      "target_revenue_pkr": 167542.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-01",
+      "category": "Electronics",
+      "legacy_rows": 36,
+      "target_rows": 36,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 1018010.0,
+      "target_revenue_pkr": 1017158.0,
+      "revenue_diff_pkr": -852.0,
+      "revenue_diff_pct": -0.08
+    },
+    {
+      "month": "2026-01",
+      "category": "Groceries",
+      "legacy_rows": 37,
+      "target_rows": 36,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 103900.0,
+      "target_revenue_pkr": 100862.0,
+      "revenue_diff_pkr": -3038.0,
+      "revenue_diff_pct": -2.92
+    },
+    {
+      "month": "2026-01",
+      "category": "Home & Kitchen",
+      "legacy_rows": 24,
+      "target_rows": 23,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 262782.0,
+      "target_revenue_pkr": 247934.0,
+      "revenue_diff_pkr": -14848.0,
+      "revenue_diff_pct": -5.65
+    },
+    {
+      "month": "2026-02",
+      "category": "Beauty & Care",
+      "legacy_rows": 29,
+      "target_rows": 28,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 99737.0,
+      "target_revenue_pkr": 97721.0,
+      "revenue_diff_pkr": -2016.0,
+      "revenue_diff_pct": -2.02
+    },
+    {
+      "month": "2026-02",
+      "category": "Clothing",
+      "legacy_rows": 33,
+      "target_rows": 33,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 141065.0,
+      "target_revenue_pkr": 140897.0,
+      "revenue_diff_pkr": -168.0,
+      "revenue_diff_pct": -0.12
+    },
+    {
+      "month": "2026-02",
+      "category": "Electronics",
+      "legacy_rows": 26,
+      "target_rows": 26,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 921117.0,
+      "target_revenue_pkr": 921265.0,
+      "revenue_diff_pkr": 148.0,
+      "revenue_diff_pct": 0.02
+    },
+    {
+      "month": "2026-02",
+      "category": "Groceries",
+      "legacy_rows": 35,
+      "target_rows": 35,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 109460.0,
+      "target_revenue_pkr": 109460.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-02",
+      "category": "Home & Kitchen",
+      "legacy_rows": 29,
+      "target_rows": 28,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 351536.0,
+      "target_revenue_pkr": 339038.0,
+      "revenue_diff_pkr": -12498.0,
+      "revenue_diff_pct": -3.56
+    },
+    {
+      "month": "2026-03",
+      "category": "Beauty & Care",
+      "legacy_rows": 26,
+      "target_rows": 26,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 102290.0,
+      "target_revenue_pkr": 102290.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-03",
+      "category": "Clothing",
+      "legacy_rows": 31,
+      "target_rows": 29,
+      "row_diff": 2,
+      "legacy_revenue_pkr": 123754.0,
+      "target_revenue_pkr": 114652.0,
+      "revenue_diff_pkr": -9102.0,
+      "revenue_diff_pct": -7.35
+    },
+    {
+      "month": "2026-03",
+      "category": "Electronics",
+      "legacy_rows": 24,
+      "target_rows": 24,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 692632.0,
+      "target_revenue_pkr": 692632.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-03",
+      "category": "Groceries",
+      "legacy_rows": 39,
+      "target_rows": 39,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 122309.0,
+      "target_revenue_pkr": 123044.0,
+      "revenue_diff_pkr": 735.0,
+      "revenue_diff_pct": 0.6
+    },
+    {
+      "month": "2026-03",
+      "category": "Home & Kitchen",
+      "legacy_rows": 30,
+      "target_rows": 30,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 373318.0,
+      "target_revenue_pkr": 373318.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-04",
+      "category": "Beauty & Care",
+      "legacy_rows": 31,
+      "target_rows": 30,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 92810.0,
+      "target_revenue_pkr": 91078.0,
+      "revenue_diff_pkr": -1732.0,
+      "revenue_diff_pct": -1.87
+    },
+    {
+      "month": "2026-04",
+      "category": "Clothing",
+      "legacy_rows": 33,
+      "target_rows": 34,
+      "row_diff": -1,
+      "legacy_revenue_pkr": 148062.0,
+      "target_revenue_pkr": 152470.0,
+      "revenue_diff_pkr": 4408.0,
+      "revenue_diff_pct": 2.98
+    },
+    {
+      "month": "2026-04",
+      "category": "Electronics",
+      "legacy_rows": 32,
+      "target_rows": 31,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 915490.0,
+      "target_revenue_pkr": 893201.0,
+      "revenue_diff_pkr": -22289.0,
+      "revenue_diff_pct": -2.43
+    },
+    {
+      "month": "2026-04",
+      "category": "Groceries",
+      "legacy_rows": 32,
+      "target_rows": 33,
+      "row_diff": -1,
+      "legacy_revenue_pkr": 100321.0,
+      "target_revenue_pkr": 104023.0,
+      "revenue_diff_pkr": 3702.0,
+      "revenue_diff_pct": 3.69
+    },
+    {
+      "month": "2026-04",
+      "category": "Home & Kitchen",
+      "legacy_rows": 22,
+      "target_rows": 22,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 254465.0,
+      "target_revenue_pkr": 254662.0,
+      "revenue_diff_pkr": 197.0,
+      "revenue_diff_pct": 0.08
+    },
+    {
+      "month": "2026-05",
+      "category": "Beauty & Care",
+      "legacy_rows": 21,
+      "target_rows": 21,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 76162.0,
+      "target_revenue_pkr": 76162.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-05",
+      "category": "Clothing",
+      "legacy_rows": 29,
+      "target_rows": 28,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 145783.0,
+      "target_revenue_pkr": 140335.0,
+      "revenue_diff_pkr": -5448.0,
+      "revenue_diff_pct": -3.74
+    },
+    {
+      "month": "2026-05",
+      "category": "Electronics",
+      "legacy_rows": 39,
+      "target_rows": 38,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 1217387.0,
+      "target_revenue_pkr": 1199989.0,
+      "revenue_diff_pkr": -17398.0,
+      "revenue_diff_pct": -1.43
+    },
+    {
+      "month": "2026-05",
+      "category": "Groceries",
+      "legacy_rows": 33,
+      "target_rows": 33,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 99836.0,
+      "target_revenue_pkr": 99836.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-05",
+      "category": "Home & Kitchen",
+      "legacy_rows": 28,
+      "target_rows": 28,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 282777.0,
+      "target_revenue_pkr": 282777.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-06",
+      "category": "Beauty & Care",
+      "legacy_rows": 22,
+      "target_rows": 21,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 69619.0,
+      "target_revenue_pkr": 68638.0,
+      "revenue_diff_pkr": -981.0,
+      "revenue_diff_pct": -1.41
+    },
+    {
+      "month": "2026-06",
+      "category": "Clothing",
+      "legacy_rows": 32,
+      "target_rows": 32,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 131066.0,
+      "target_revenue_pkr": 131066.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-06",
+      "category": "Electronics",
+      "legacy_rows": 30,
+      "target_rows": 30,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 1011639.0,
+      "target_revenue_pkr": 1011639.0,
+      "revenue_diff_pkr": 0.0,
+      "revenue_diff_pct": 0.0
+    },
+    {
+      "month": "2026-06",
+      "category": "Groceries",
+      "legacy_rows": 44,
+      "target_rows": 43,
+      "row_diff": 1,
+      "legacy_revenue_pkr": 151088.0,
+      "target_revenue_pkr": 148714.0,
+      "revenue_diff_pkr": -2374.0,
+      "revenue_diff_pct": -1.57
+    },
+    {
+      "month": "2026-06",
+      "category": "Home & Kitchen",
+      "legacy_rows": 22,
+      "target_rows": 22,
+      "row_diff": 0,
+      "legacy_revenue_pkr": 252672.0,
+      "target_revenue_pkr": 252196.0,
+      "revenue_diff_pkr": -476.0,
+      "revenue_diff_pct": -0.19
+    }
+  ],
+  "dropped_keys": [
+    {
+      "sale_id": "S-0010",
+      "month": "2026-01",
+      "legacy_amount_pkr": 14848.0,
+      "legacy_product": "Pressure Cooker",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0060",
+      "month": "2026-01",
+      "legacy_amount_pkr": 3038.0,
+      "legacy_product": "Basmati Rice 5kg",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0158",
+      "month": "2026-02",
+      "legacy_amount_pkr": 12498.0,
+      "legacy_product": "Dinner Set 32pc",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0208",
+      "month": "2026-02",
+      "legacy_amount_pkr": 2016.0,
+      "legacy_product": "Hair Oil",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0310",
+      "month": "2026-03",
+      "legacy_amount_pkr": 7060.0,
+      "legacy_product": "Kurti 2pc",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0360",
+      "month": "2026-03",
+      "legacy_amount_pkr": 2042.0,
+      "legacy_product": "Kids Suit",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0460",
+      "month": "2026-04",
+      "legacy_amount_pkr": 22289.0,
+      "legacy_product": "Microwave Oven",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0510",
+      "month": "2026-04",
+      "legacy_amount_pkr": 1732.0,
+      "legacy_product": "Face Cream",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0610",
+      "month": "2026-05",
+      "legacy_amount_pkr": 17398.0,
+      "legacy_product": "Air Cooler",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0660",
+      "month": "2026-05",
+      "legacy_amount_pkr": 5448.0,
+      "legacy_product": "Winter Shawl",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0760",
+      "month": "2026-06",
+      "legacy_amount_pkr": 2374.0,
+      "legacy_product": "Atta 10kg",
+      "target_occurrences": 0,
+      "status": "dropped"
+    },
+    {
+      "sale_id": "S-0810",
+      "month": "2026-06",
+      "legacy_amount_pkr": 981.0,
+      "legacy_product": "Hair Oil",
+      "target_occurrences": 0,
+      "status": "dropped"
+    }
+  ],
+  "duplicate_keys": [
+    {
+      "sale_id": "S-0467",
+      "occurrences": 2,
+      "first_row_no": 460,
+      "last_row_no": 889,
+      "duplicated_amount_pkr": 10524.0
+    },
+    {
+      "sale_id": "S-0584",
+      "occurrences": 2,
+      "first_row_no": 576,
+      "last_row_no": 890,
+      "duplicated_amount_pkr": 7404.0
+    }
+  ],
+  "value_diffs": [
+    {
+      "sale_id": "S-0051",
+      "month": "2026-01",
+      "legacy_qty": 2,
+      "target_qty": 2,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 8934.0,
+      "target_amount_pkr": 8219.0,
+      "amount_diff_pkr": -715.0,
+      "amount_diff_pct": -8.0
+    },
+    {
+      "sale_id": "S-0069",
+      "month": "2026-01",
+      "legacy_qty": 1,
+      "target_qty": 1,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 8549.0,
+      "target_amount_pkr": 7697.0,
+      "amount_diff_pkr": -852.0,
+      "amount_diff_pct": -9.97
+    },
+    {
+      "sale_id": "S-0152",
+      "month": "2026-02",
+      "legacy_qty": 2,
+      "target_qty": 2,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 5232.0,
+      "target_amount_pkr": 5064.0,
+      "amount_diff_pkr": -168.0,
+      "amount_diff_pct": -3.21
+    },
+    {
+      "sale_id": "S-0263",
+      "month": "2026-02",
+      "legacy_qty": 1,
+      "target_qty": 1,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 22544.0,
+      "target_amount_pkr": 22692.0,
+      "amount_diff_pkr": 148.0,
+      "amount_diff_pct": 0.66
+    },
+    {
+      "sale_id": "S-0319",
+      "month": "2026-03",
+      "legacy_qty": 2,
+      "target_qty": 2,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 5920.0,
+      "target_amount_pkr": 6655.0,
+      "amount_diff_pkr": 735.0,
+      "amount_diff_pct": 12.42
+    },
+    {
+      "sale_id": "S-0566",
+      "month": "2026-04",
+      "legacy_qty": 2,
+      "target_qty": 2,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 6778.0,
+      "target_amount_pkr": 5924.0,
+      "amount_diff_pkr": -854.0,
+      "amount_diff_pct": -12.6
+    },
+    {
+      "sale_id": "S-0586",
+      "month": "2026-04",
+      "legacy_qty": 2,
+      "target_qty": 2,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 8762.0,
+      "target_amount_pkr": 8959.0,
+      "amount_diff_pkr": 197.0,
+      "amount_diff_pct": 2.25
+    },
+    {
+      "sale_id": "S-0799",
+      "month": "2026-06",
+      "legacy_qty": 1,
+      "target_qty": 1,
+      "qty_diff": 0,
+      "legacy_amount_pkr": 6332.0,
+      "target_amount_pkr": 5856.0,
+      "amount_diff_pkr": -476.0,
+      "amount_diff_pct": -7.52
+    }
+  ],
+  "checksum_mismatches": [
+    {
+      "sale_id": "S-0005",
+      "month": "2026-01",
+      "legacy_hash": "706bc9c086a7",
+      "target_hash": "61283b10ef4f"
+    },
+    {
+      "sale_id": "S-0051",
+      "month": "2026-01",
+      "legacy_hash": "becfe8db06cb",
+      "target_hash": "8f1de9fc9a1c"
+    },
+    {
+      "sale_id": "S-0069",
+      "month": "2026-01",
+      "legacy_hash": "b4ec01b5696c",
+      "target_hash": "327b2064dba9"
+    },
+    {
+      "sale_id": "S-0152",
+      "month": "2026-02",
+      "legacy_hash": "0c4d5f8c5ca4",
+      "target_hash": "5d637f2d6943"
+    },
+    {
+      "sale_id": "S-0244",
+      "month": "2026-02",
+      "legacy_hash": "cc75dd46fd8d",
+      "target_hash": "7f9d66da3485"
+    },
+    {
+      "sale_id": "S-0249",
+      "month": "2026-02",
+      "legacy_hash": "e6db05a4c046",
+      "target_hash": "5e03c97970e9"
+    },
+    {
+      "sale_id": "S-0263",
+      "month": "2026-02",
+      "legacy_hash": "abe55a878681",
+      "target_hash": "446d9415368c"
+    },
+    {
+      "sale_id": "S-0312",
+      "month": "2026-03",
+      "legacy_hash": "40edb0b5e562",
+      "target_hash": "23edb5ade5f4"
+    },
+    {
+      "sale_id": "S-0316",
+      "month": "2026-03",
+      "legacy_hash": "90140be41b16",
+      "target_hash": "1445db6f4edf"
+    },
+    {
+      "sale_id": "S-0319",
+      "month": "2026-03",
+      "legacy_hash": "0edc0d1f8a7c",
+      "target_hash": "5f669802cb8d"
+    },
+    {
+      "sale_id": "S-0392",
+      "month": "2026-03",
+      "legacy_hash": "31ef93cb1351",
+      "target_hash": "7a63ff079e21"
+    },
+    {
+      "sale_id": "S-0458",
+      "month": "2026-04",
+      "legacy_hash": "17297a18696d",
+      "target_hash": "4cb0c3a02435"
+    },
+    {
+      "sale_id": "S-0566",
+      "month": "2026-04",
+      "legacy_hash": "5f2c7a719218",
+      "target_hash": "154006cd356d"
+    },
+    {
+      "sale_id": "S-0586",
+      "month": "2026-04",
+      "legacy_hash": "a285b3c7a39d",
+      "target_hash": "f0d3b1424fdb"
+    },
+    {
+      "sale_id": "S-0623",
+      "month": "2026-05",
+      "legacy_hash": "0cdc3daac772",
+      "target_hash": "801379b13a45"
+    },
+    {
+      "sale_id": "S-0648",
+      "month": "2026-05",
+      "legacy_hash": "2eb043d605cb",
+      "target_hash": "a1b185236871"
+    },
+    {
+      "sale_id": "S-0799",
+      "month": "2026-06",
+      "legacy_hash": "061a4c24cb69",
+      "target_hash": "ccd8cf856ebf"
+    },
+    {
+      "sale_id": "S-0832",
+      "month": "2026-06",
+      "legacy_hash": "5f9dacdeb300",
+      "target_hash": "351870ceb147"
+    }
+  ],
+  "defects": [
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0051",
+      "month": "2026-01",
+      "detail": "amount PKR 8,934 -> PKR 8,219 (delta -715)",
+      "revenue_impact_pkr": -715.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0069",
+      "month": "2026-01",
+      "detail": "amount PKR 8,549 -> PKR 7,697 (delta -852)",
+      "revenue_impact_pkr": -852.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0010",
+      "month": "2026-01",
+      "detail": "legacy line 'Pressure Cooker' (PKR 14,848) never arrived",
+      "revenue_impact_pkr": 14848.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0060",
+      "month": "2026-01",
+      "detail": "legacy line 'Basmati Rice 5kg' (PKR 3,038) never arrived",
+      "revenue_impact_pkr": 3038.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0005",
+      "month": "2026-01",
+      "detail": "product 'Cooking Oil 5L' -> 'Cooking Oil'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0152",
+      "month": "2026-02",
+      "detail": "amount PKR 5,232 -> PKR 5,064 (delta -168)",
+      "revenue_impact_pkr": -168.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0263",
+      "month": "2026-02",
+      "detail": "amount PKR 22,544 -> PKR 22,692 (delta +148)",
+      "revenue_impact_pkr": 148.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0158",
+      "month": "2026-02",
+      "detail": "legacy line 'Dinner Set 32pc' (PKR 12,498) never arrived",
+      "revenue_impact_pkr": 12498.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0208",
+      "month": "2026-02",
+      "detail": "legacy line 'Hair Oil' (PKR 2,016) never arrived",
+      "revenue_impact_pkr": 2016.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0249",
+      "month": "2026-02",
+      "detail": "product 'Pressure Cooker' -> 'Pressure Coo'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "type_drift",
+      "sale_id": "S-0244",
+      "month": "2026-02",
+      "detail": "date '2026-02-17' -> '17/02/2026'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0319",
+      "month": "2026-03",
+      "detail": "amount PKR 5,920 -> PKR 6,655 (delta +735)",
+      "revenue_impact_pkr": 735.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0310",
+      "month": "2026-03",
+      "detail": "legacy line 'Kurti 2pc' (PKR 7,060) never arrived",
+      "revenue_impact_pkr": 7060.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0360",
+      "month": "2026-03",
+      "detail": "legacy line 'Kids Suit' (PKR 2,042) never arrived",
+      "revenue_impact_pkr": 2042.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0312",
+      "month": "2026-03",
+      "detail": "product 'Non-stick Cookware Set' -> 'Non-stick Co'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0392",
+      "month": "2026-03",
+      "detail": "product 'Cooking Oil 5L' -> 'Cooking Oil'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "type_drift",
+      "sale_id": "S-0316",
+      "month": "2026-03",
+      "detail": "date '2026-03-04' -> '04/03/2026'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0566",
+      "month": "2026-04",
+      "detail": "amount PKR 6,778 -> PKR 5,924 (delta -854)",
+      "revenue_impact_pkr": -854.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0586",
+      "month": "2026-04",
+      "detail": "amount PKR 8,762 -> PKR 8,959 (delta +197)",
+      "revenue_impact_pkr": 197.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0460",
+      "month": "2026-04",
+      "detail": "legacy line 'Microwave Oven' (PKR 22,289) never arrived",
+      "revenue_impact_pkr": 22289.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0510",
+      "month": "2026-04",
+      "detail": "legacy line 'Face Cream' (PKR 1,732) never arrived",
+      "revenue_impact_pkr": 1732.0
+    },
+    {
+      "defect_type": "duplicate_key",
+      "sale_id": "S-0467",
+      "month": "2026-04",
+      "detail": "key appears 2 times in target (rows 460 and 889); revenue counted twice: PKR 5,262",
+      "revenue_impact_pkr": 5262.0
+    },
+    {
+      "defect_type": "duplicate_key",
+      "sale_id": "S-0584",
+      "month": "2026-04",
+      "detail": "key appears 2 times in target (rows 576 and 890); revenue counted twice: PKR 3,702",
+      "revenue_impact_pkr": 3702.0
+    },
+    {
+      "defect_type": "type_drift",
+      "sale_id": "S-0458",
+      "month": "2026-04",
+      "detail": "date '2026-04-02' -> '02/04/2026'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0610",
+      "month": "2026-05",
+      "detail": "legacy line 'Air Cooler' (PKR 17,398) never arrived",
+      "revenue_impact_pkr": 17398.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0660",
+      "month": "2026-05",
+      "detail": "legacy line 'Winter Shawl' (PKR 5,448) never arrived",
+      "revenue_impact_pkr": 5448.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0623",
+      "month": "2026-05",
+      "detail": "product 'Pressure Cooker' -> 'Pressure Coo'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "type_drift",
+      "sale_id": "S-0648",
+      "month": "2026-05",
+      "detail": "date '2026-05-09' -> '09/05/2026'",
+      "revenue_impact_pkr": 0.0
+    },
+    {
+      "defect_type": "amount_altered",
+      "sale_id": "S-0799",
+      "month": "2026-06",
+      "detail": "amount PKR 6,332 -> PKR 5,856 (delta -476)",
+      "revenue_impact_pkr": -476.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0760",
+      "month": "2026-06",
+      "detail": "legacy line 'Atta 10kg' (PKR 2,374) never arrived",
+      "revenue_impact_pkr": 2374.0
+    },
+    {
+      "defect_type": "dropped_row",
+      "sale_id": "S-0810",
+      "month": "2026-06",
+      "detail": "legacy line 'Hair Oil' (PKR 981) never arrived",
+      "revenue_impact_pkr": 981.0
+    },
+    {
+      "defect_type": "truncated_text",
+      "sale_id": "S-0832",
+      "month": "2026-06",
+      "detail": "product 'Cooking Oil 5L' -> 'Cooking Oil'",
+      "revenue_impact_pkr": 0.0
+    }
+  ],
+  "fix_list": [
+    "Re-run the migration for the 12 dropped lines (2 per month) and confirm all 900 keys are present before sign-off.",
+    "Correct the 8 altered amounts to the legacy values (or prove the legacy file wrong, line by line, with the paper bills) \u2014 the target's amounts must equal qty x unit_price again.",
+    "Delete the 2 duplicate target rows (keep the first occurrence of each key) so no revenue is counted twice.",
+    "Re-store the 4 drifted dates as ISO YYYY-MM-DD and re-run the type check until it reports 0.",
+    "Restore the 6 truncated product names to their full legacy text and re-run the checksum until it reports 0 mismatches.",
+    "Re-run this whole pack (generate -> load -> reconcile -> checks) after the fixes and confirm the verdict reads GO."
+  ]
+}
