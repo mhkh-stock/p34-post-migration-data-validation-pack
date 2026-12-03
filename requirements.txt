@@ -1,7 +1,14 @@
-# Pinned to the exact versions that built this delivery (verified Nov 2026).
+# Pinned to the exact versions that built this delivery (verified Dec 2026).
+# matplotlib 3.8.4 (not 3.6.3): 3.6.3 has no Python 3.12 wheel, so a
+# fresh `pip install -r requirements.txt` on Python 3.12 fails building
+# it from source (it dies downloading freetype 2.6.1). 3.8.4 installs
+# from a wheel and rebuilds the charts identically.
+# numpy is pinned explicitly: src/build_charts.py imports it directly,
+# so it is a real dependency of this repo, not just a matplotlib extra.
 openpyxl==3.1.2
 reportlab==5.0.1
-matplotlib==3.6.3
+matplotlib==3.8.4
+numpy==1.26.4
 # Python 3.12. Data loading, reconciliation and the verdict are SQL +
 # stdlib; openpyxl is used only by the workbook build and its checks,
 # reportlab + matplotlib only by the sign-off PDF and the charts.

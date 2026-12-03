@@ -679,7 +679,7 @@ def main():
           str(ch2["E21"].value))
     check("recalc: Defects signed impact total = -84,745",
           close(de2["F35"].value, -84_745.0), str(de2["F35"].value))
-    check("recalc: Defects unsigned impact total = 98,703",
+    check("recalc: Defects raw impact total = 98,703",
           close(de2["E35"].value, 98_703.0), str(de2["E35"].value))
     errors = []
     for ws in wb2.worksheets:
@@ -729,6 +729,71 @@ def main():
         check(f"PACKAGE-NOTE: contains {needle!r}", needle in note)
     check("PACKAGE-NOTE: names the companion P29 audit",
           "P29" in note)
+
+    # ================= 11. Regression locks (Dec 2026 review) =====
+    # The review found the rebuild broken (matplotlib 3.6.3 has no
+    # Python 3.12 wheel), a missing local LICENSE, and headline numbers
+    # typed as literals in the builders. These checks lock the fixes.
+    reqs = (ROOT / "requirements.txt").read_text()
+    check("regression: requirements pin matplotlib==3.8.4",
+          "matplotlib==3.8.4" in reqs)
+    check("regression: requirements no longer pin matplotlib==3.6.3",
+          "matplotlib==3.6.3" not in reqs)
+    check("regression: requirements pin numpy explicitly",
+          "numpy==" in reqs)
+    check("regression: README pin row names matplotlib==3.8.4",
+          "matplotlib==3.8.4" in readme)
+    lic = ROOT / "LICENSE"
+    check("regression: local LICENSE exists", lic.exists())
+    lic_text = lic.read_text() if lic.exists() else ""
+    check("regression: LICENSE is the proprietary text",
+          "All Rights Reserved" in lic_text
+          and "Muhammad Hashir" in lic_text)
+    # No typed headline numbers in the builders: every number the
+    # builders print must come from the reconciliation, so a re-run on
+    # other files cannot print this sample's numbers.
+    charts_src = (ROOT / "src" / "build_charts.py").read_text()
+    for lit in ("32 defects found", "84,745", "22,846", "May is worst"):
+        check(f"regression: build_charts.py has no typed {lit!r}",
+              lit not in charts_src)
+    report_src = (ROOT / "src" / "build_report.py").read_text()
+    for lit in ("32, every one named", "150 = 150", "900 legacy lines",
+                "890 migrated lines"):
+        check(f"regression: build_report.py has no typed {lit!r}",
+              lit not in report_src)
+    wb_src = (ROOT / "src" / "build_workbook.py").read_text()
+    for lit in ("890 lines arrived (12 dropped", "PKR −84,745 overall",
+                "10 rows short overall", "18 mismatches of 888"):
+        check(f"regression: build_workbook.py has no typed {lit!r}",
+              lit not in wb_src)
+    recon_src = (ROOT / "src" / "reconcile.py").read_text()
+    for lit in ("4 target rows arrived", "6 target rows arrived",
+                "8 target rows arrived"):
+        check(f"regression: reconcile.py has no typed {lit!r}",
+              lit not in recon_src)
+    # Workbook titles that used to carry typed counts now derive them.
+    check("regression: Key Coverage dropped title carries the DB count",
+          kc["A1"].value
+          == f"DROPPED KEYS — legacy lines that never arrived ({n_dropped})",
+          str(kc["A1"].value))
+    check("regression: Key Coverage duplicate title carries the DB count",
+          kc["A17"].value
+          == f"DUPLICATE KEYS — keys appearing twice in the target ({n_dup})",
+          str(kc["A17"].value))
+    dd = wb["Data Dictionary"]
+    dd_text = " ".join(str(c.value) for row in dd.iter_rows()
+                       for c in row if c.value)
+    check("regression: Data Dictionary revenue-diff row states the DB gap",
+          f"{db_total['revenue_diff_pkr']:,.0f}" in dd_text)
+    check("regression: Data Dictionary checksum row states the DB count",
+          f"{n_mismatch} mismatches of 888 matched keys" in dd_text)
+    check("regression: Data Dictionary amount-diff row states the DB total",
+          "4,145" in dd_text)
+    check("regression: Verdict migrated-rows note states the DB counts",
+          f"{db_total['target_rows']} lines arrived "
+          f"({n_dropped} dropped, {n_dup} duplicated)"
+          in " ".join(str(c.value) for row in cov.iter_rows()
+                      for c in row if c.value))
 
     conn.close()
     print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")

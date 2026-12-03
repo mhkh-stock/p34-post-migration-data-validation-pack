@@ -63,21 +63,29 @@ def classify_mismatch(legacy, target):
     return causes
 
 
-FIELD_MAPPING = [
-    ("sale_id", "sale_id", "Key. Copied verbatim; must be unique in target."),
-    ("sale_date", "sale_date", "ISO YYYY-MM-DD in legacy. 4 target rows "
-     "arrived as DD/MM/YYYY text (type drift) — same day, wrong format."),
-    ("order_id", "order_id", "Copied verbatim."),
-    ("customer_id", "customer_id", "Copied verbatim."),
-    ("channel", "channel", "Copied verbatim (Store / Online / WhatsApp)."),
-    ("product", "product", "Copied verbatim. 6 target rows arrived "
-     "truncated to 12 characters."),
-    ("category", "category", "Copied verbatim."),
-    ("qty", "qty", "Copied verbatim; no qty changed in this migration."),
-    ("unit_price_pkr", "unit_price_pkr", "Copied verbatim; no price changed."),
-    ("line_amount_pkr", "line_amount_pkr", "Copied verbatim in principle. "
-     "8 target rows arrived with a different amount — the money defect."),
-]
+def field_mapping(n_type_drift, n_truncated, n_amount):
+    """Legacy → target column mapping. The counts come from the
+    reconciliation just run, so a re-run on other files maps its own
+    numbers — never typed."""
+    return [
+        ("sale_id", "sale_id", "Key. Copied verbatim; must be unique in target."),
+        ("sale_date", "sale_date",
+         f"ISO YYYY-MM-DD in legacy. {n_type_drift} target rows arrived as "
+         f"DD/MM/YYYY text (type drift) — same day, wrong format."),
+        ("order_id", "order_id", "Copied verbatim."),
+        ("customer_id", "customer_id", "Copied verbatim."),
+        ("channel", "channel", "Copied verbatim (Store / Online / WhatsApp)."),
+        ("product", "product",
+         f"Copied verbatim. {n_truncated} target rows arrived truncated to "
+         f"12 characters."),
+        ("category", "category", "Copied verbatim."),
+        ("qty", "qty", "Copied verbatim; no qty changed in this migration."),
+        ("unit_price_pkr", "unit_price_pkr",
+         "Copied verbatim; no price changed."),
+        ("line_amount_pkr", "line_amount_pkr",
+         f"Copied verbatim in principle. {n_amount} target rows arrived "
+         f"with a different amount — the money defect."),
+    ]
 
 
 def main():
@@ -322,7 +330,9 @@ def main():
         "| Legacy column | Target column | Rule / what happened |",
         "|---|---|---|",
     ]
-    for src_col, tgt_col, rule in FIELD_MAPPING:
+    for src_col, tgt_col, rule in field_mapping(
+            n_type_drift, by_class.get("truncated_text", 0),
+            len(value_diffs)):
         lines.append(f"| `{src_col}` | `{tgt_col}` | {rule} |")
     lines += [
         "",

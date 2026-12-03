@@ -79,8 +79,17 @@ def main():
     for i, v in enumerate(var):
         ax.text(i, max(leg[i], mig[i]) + 55_000, f"{v:+.2f}%",
                 ha="center", fontsize=9, color=RED, fontweight="bold")
+    # Worst month, from the data — never typed: a re-run on other files
+    # must label its own worst month.
+    worst = min(monthly, key=lambda m: m["revenue_diff_pct"])
+    worst_name = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"][int(worst["month"][5:]) - 1]
+    # U+2212 minus, as the shipped chart used — the per-month labels
+    # above keep the plain hyphen from the format string.
+    worst_pct = f"{worst['revenue_diff_pct']:+.2f}%".replace("-", "−")
     ax.text(0.01, 0.94,
-            "Every month is short. May is worst: −1.25% (PKR 22,846).",
+            f"Every month is short. {worst_name} is worst: "
+            f"{worst_pct} "
+            f"(PKR {abs(worst['revenue_diff_pkr']):,.0f}).",
             transform=ax.transAxes, fontsize=9, color=RED, fontweight="bold",
             bbox=dict(boxstyle="round,pad=0.4", fc="#F4CCCC", ec="none"))
     ax.legend(frameon=False, loc="upper center",
@@ -106,7 +115,7 @@ def main():
     ax.invert_yaxis()
     ax.set_xlabel("Defects found")
     ax.set_xlim(0, max(counts) * 1.25)
-    ax.set_title(f"32 defects found — {s['verdict']} (SAMPLE, Jan–Jun 2026)")
+    ax.set_title(f"{s['counts']['total_defects']} defects found — {s['verdict']} (SAMPLE, Jan–Jun 2026)")
     ax.grid(axis="x", color=LIGHT, lw=0.8)
     ax.set_axisbelow(True)
     for sp in ("top", "right"):
@@ -139,7 +148,8 @@ def main():
     ax.yaxis.set_major_formatter(FuncFormatter(pkr_m))
     ax.set_ylabel("PKR")
     ax.set_ylim(0, rev["legacy_revenue_pkr"] * 1.12)
-    ax.set_title("The money bridge — where the PKR 84,745 went (SAMPLE)")
+    ax.set_title(f"The money bridge — where the "
+                 f"PKR {abs(rev['revenue_diff_pkr']):,.0f} went (SAMPLE)")
     ax.grid(axis="y", color=LIGHT, lw=0.8)
     ax.set_axisbelow(True)
     for sp in ("top", "right"):

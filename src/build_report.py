@@ -31,6 +31,8 @@ RED_BG = colors.HexColor("#F4CCCC")
 
 MONTH_NAMES = {"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
                "05": "May", "06": "Jun"}
+FULL_MONTH_NAMES = {"01": "January", "02": "February", "03": "March",
+                    "04": "April", "05": "May", "06": "June"}
 
 
 def money(n):
@@ -188,8 +190,8 @@ def main():
     d_data.append([
         Paragraph("<b>TOTAL</b>", styles["cellb"]),
         Paragraph(f"<b>{counts['total_defects']}</b>", styles["cellcb"]),
-        Paragraph("<b>32 defects — every one named by sale_id in "
-                  "outputs/defects.csv</b>", styles["cell"]),
+        Paragraph(f"<b>{counts['total_defects']} defects — every one named "
+                  f"by sale_id in outputs/defects.csv</b>", styles["cell"]),
     ])
     defect_table = Table(d_data, colWidths=[130, 60, 300])
     defect_table.setStyle(TableStyle([
@@ -209,6 +211,22 @@ def main():
 
     worst = min(s["monthly"], key=lambda m: m["revenue_diff_pct"])
     best = max(s["monthly"], key=lambda m: m["revenue_diff_pct"])
+    # The trap month, from the data: row count looks complete but money
+    # is still missing. Never typed — a re-run on other files must name
+    # its own trap month (or none, if row counts never hide a loss).
+    trap = next((m for m in s["monthly"]
+                 if m["legacy_rows"] == m["target_rows"]
+                 and m["revenue_diff_pkr"] != 0), None)
+    if trap is not None:
+        trap_text = (f"{FULL_MONTH_NAMES[trap['month'][5:]]} looks complete "
+                     f"on row count ({trap['legacy_rows']} = "
+                     f"{trap['target_rows']}) and still lost "
+                     f"{money(trap['revenue_diff_pkr'])} — row counts alone "
+                     f"would have passed it. That is why this pack "
+                     f"reconciles money, not just rows.")
+    else:
+        trap_text = ("No month hides a loss behind a complete row count — "
+                     "every short month is short on rows too.")
     flow = [
         Paragraph("Beas Mart — post-migration sign-off report", styles["title"]),
         Paragraph("Post-Migration Data Validation Pack  ·  January–June 2026  ·  "
@@ -240,11 +258,7 @@ def main():
                     f"({worst['revenue_diff_pct']:+.2f}%, "
                     f"{money(worst['revenue_diff_pkr'])}), the best is "
                     f"{MONTH_NAMES[best['month'][5:]]} "
-                    f"({best['revenue_diff_pct']:+.2f}%). April looks "
-                    f"complete on row count (150 = 150) and still lost "
-                    f"{money(next(m['revenue_diff_pkr'] for m in s['monthly'] if m['month'] == '2026-04'))} "
-                    f"— row counts alone would have passed it. That is why "
-                    f"this pack reconciles money, not just rows.")
+                    f"({best['revenue_diff_pct']:+.2f}%). {trap_text}")
     flow.append(monthly_table)
     flow.append(Image(str(ROOT / "outputs" / "monthly_variance.png"),
                       width=490, height=215))
@@ -259,7 +273,7 @@ def main():
                     f"is explained, not just measured.")
     flow.append(Image(str(ROOT / "outputs" / "revenue_bridge.png"),
                       width=490, height=215))
-    flow += section("4 · The defects — 32, every one named",
+    flow += section(f"4 · The defects — {counts['total_defects']}, every one named",
                     "Five classes. Red blocks sign-off; amber is cosmetic "
                     "but still has to be fixed and re-run, because a system "
                     "that truncates names and drifts dates will do it again "
@@ -287,8 +301,9 @@ def main():
                     "planted-defect list.")
     flow.append(Spacer(1, 4 * mm))
     flow.append(Paragraph(
-        "SAMPLE — Beas Mart is fictional; the 900 legacy lines and the "
-        "890 migrated lines are generated with seed 34, and the 32 defects "
+        f"SAMPLE — Beas Mart is fictional; the {counts['legacy_rows']} "
+        f"legacy lines and the {counts['migrated_rows']} migrated lines are "
+        f"generated with seed 34, and the {counts['total_defects']} defects "
         "were planted on purpose so the reconciliation could be proven "
         "against them. What is real is the method: P29 audited this move "
         "BEFORE it happened (readiness, mapping, quarantine); P34 validates "

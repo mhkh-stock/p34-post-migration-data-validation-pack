@@ -64,21 +64,33 @@ MONTH_NAMES = {"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
 CATEGORIES = ["Beauty & Care", "Clothing", "Electronics",
               "Groceries", "Home & Kitchen"]
 
-FIELD_MAPPING = [
-    ("sale_id", "sale_id", "Key. Copied verbatim; must be unique in target."),
-    ("sale_date", "sale_date", "ISO YYYY-MM-DD in legacy. 4 target rows "
-     "arrived as DD/MM/YYYY text (type drift) — same day, wrong format."),
-    ("order_id", "order_id", "Copied verbatim."),
-    ("customer_id", "customer_id", "Copied verbatim."),
-    ("channel", "channel", "Copied verbatim (Store / Online / WhatsApp)."),
-    ("product", "product", "Copied verbatim. 6 target rows arrived "
-     "truncated to 12 characters."),
-    ("category", "category", "Copied verbatim."),
-    ("qty", "qty", "Copied verbatim; no qty changed in this migration."),
-    ("unit_price_pkr", "unit_price_pkr", "Copied verbatim; no price changed."),
-    ("line_amount_pkr", "line_amount_pkr", "Copied verbatim in principle. "
-     "8 target rows arrived with a different amount — the money defect."),
-]
+def field_mapping(summary):
+    """Legacy → target column mapping. The counts (drifted dates,
+    truncated names, changed amounts) come from the reconciliation, so
+    a re-run on other files maps its own numbers — never typed."""
+    return [
+        ("sale_id", "sale_id",
+         "Key. Copied verbatim; must be unique in target."),
+        ("sale_date", "sale_date",
+         f"ISO YYYY-MM-DD in legacy. "
+         f"{summary['counts']['type_drift_rows']} target rows arrived as "
+         f"DD/MM/YYYY text (type drift) — same day, wrong format."),
+        ("order_id", "order_id", "Copied verbatim."),
+        ("customer_id", "customer_id", "Copied verbatim."),
+        ("channel", "channel", "Copied verbatim (Store / Online / WhatsApp)."),
+        ("product", "product",
+         f"Copied verbatim. "
+         f"{summary['defects_by_class'].get('truncated_text', 0)} target "
+         f"rows arrived truncated to 12 characters."),
+        ("category", "category", "Copied verbatim."),
+        ("qty", "qty", "Copied verbatim; no qty changed in this migration."),
+        ("unit_price_pkr", "unit_price_pkr",
+         "Copied verbatim; no price changed."),
+        ("line_amount_pkr", "line_amount_pkr",
+         f"Copied verbatim in principle. "
+         f"{summary['counts']['amount_diffs']} target rows arrived with a "
+         f"different amount — the money defect."),
+    ]
 
 
 def money(n):
@@ -231,7 +243,8 @@ def main():
     # ================= Key Coverage =================
     wk = wb.create_sheet("Key Coverage")
     wk.merge_cells("A1:F1")
-    wk["A1"] = "DROPPED KEYS — legacy lines that never arrived (12)"
+    wk["A1"] = (f"DROPPED KEYS — legacy lines that never arrived "
+                f"({len(dropped)})")
     wk["A1"].font = Font(color="FFFFFF", bold=True, size=11)
     wk["A1"].fill = NAVY_FILL
     kheaders = ["Sale ID", "Month", "Legacy amount (PKR)", "Legacy product",
@@ -265,7 +278,8 @@ def main():
         wk.cell(row=r, column=c).border = BOX
         wk.cell(row=r, column=c).fill = LIGHT_FILL
     wk.merge_cells("A17:F17")
-    wk["A17"] = "DUPLICATE KEYS — keys appearing twice in the target (2)"
+    wk["A17"] = (f"DUPLICATE KEYS — keys appearing twice in the target "
+                 f"({len(dups)})")
     wk["A17"].font = Font(color="FFFFFF", bold=True, size=11)
     wk["A17"].fill = NAVY_FILL
     dheaders = ["Sale ID", "Month", "Occurrences", "First row no",
@@ -480,7 +494,7 @@ def main():
         cell.font = HEAD_FONT
         cell.border = BOX
         cell.alignment = Alignment(horizontal="center", vertical="center")
-    for i, (a, b, c) in enumerate(FIELD_MAPPING):
+    for i, (a, b, c) in enumerate(field_mapping(summary)):
         r = i + 5
         wl.cell(row=r, column=1, value=a)
         wl.cell(row=r, column=2, value=b)
@@ -527,22 +541,32 @@ def main():
         ("data/raw/legacy_sales.csv", "line_amount_pkr",
          "qty × unit_price — the line's value."),
         ("data/raw/migrated_sales.csv", "same 10 columns",
-         "The target after the move (890 lines). Same columns, same keys — "
-         "with 32 planted defects the recon must find."),
+         f"The target after the move "
+         f"({summary['counts']['migrated_rows']} lines). Same columns, same "
+         f"keys — with {summary['counts']['total_defects']} planted defects "
+         f"the recon must find."),
         ("data/raw/data_manifest.json", "planted_defects",
          "The planted-defect list (counts + sale_ids) the checks verify against."),
         ("KPI — row diff", "recon_rowcount",
-         "Legacy rows − target rows, by month. 10 rows short overall."),
+         f"Legacy rows − target rows, by month. {total['row_diff']} rows "
+         f"short overall."),
         ("KPI — revenue diff", "recon_rowcount",
-         "Target revenue − legacy revenue, by month. PKR −84,745 overall (−0.88%)."),
+         f"Target revenue − legacy revenue, by month. "
+         f"{money(total['revenue_diff_pkr'])} overall "
+         f"({total['revenue_diff_pct']:.2f}%)."),
         ("KPI — dropped revenue %", "recon_verdict",
-         "Dropped revenue ÷ legacy revenue = 0.96% — above the 0.5% limit."),
+         f"Dropped revenue ÷ legacy revenue = "
+         f"{summary['revenue']['dropped_revenue_pct']:.2f}% — above the "
+         f"{summary['verdict_rule']['dropped_revenue_pct_limit']}% limit."),
         ("KPI — checksum", "recon_checksum",
-         "sha256 of the canonical row string, legacy vs target (first "
-         "occurrence per key). 18 mismatches of 888 matched keys."),
+         f"sha256 of the canonical row string, legacy vs target (first "
+         f"occurrence per key). {summary['counts']['checksum_mismatch']} "
+         f"mismatches of {summary['counts']['matched_keys']} matched keys."),
         ("KPI — amount diff", "recon_value_diff",
-         "Target amount − legacy amount per matched key. 8 rows, "
-         "total absolute difference PKR 4,145."),
+         f"Target amount − legacy amount per matched key. "
+         f"{summary['counts']['amount_diffs']} rows, total absolute "
+         f"difference "
+         f"{money(summary['revenue']['total_abs_amount_diff_pkr'])}."),
         ("Verdict rule", "src/reconcile.py",
          "NO-GO if dropped revenue > 0.5%, OR any amount differs, OR any "
          "key is duplicated. CONDITIONAL GO if only cosmetic defects remain. "
@@ -630,7 +654,9 @@ def main():
         ("Legacy rows", "='Rowcount Recon'!B8", "PKR",
          f"{summary['counts']['legacy_rows']} sale lines in the source file"),
         ("Migrated rows", "='Rowcount Recon'!C8", "PKR",
-         "890 lines arrived (12 dropped, 2 duplicated)"),
+         f"{summary['counts']['migrated_rows']} lines arrived "
+         f"({summary['counts']['dropped_keys']} dropped, "
+         f"{summary['counts']['duplicate_keys']} duplicated)"),
         ("Dropped keys", "=COUNTA('Key Coverage'!A3:A14)", "num",
          "2 per month, every month"),
         ("Legacy revenue (PKR)", "='Rowcount Recon'!E8", "PKR",
@@ -769,8 +795,10 @@ def main():
     foot_row = chart_row + 38
     cov.merge_cells(f"A{foot_row}:F{foot_row}")
     cov.cell(row=foot_row, column=1, value=(
-        "SAMPLE — Beas Mart is fictional; the 900 legacy lines and the "
-        "890 migrated lines are generated with seed 34, and the 32 defects "
+        f"SAMPLE — Beas Mart is fictional; the "
+        f"{summary['counts']['legacy_rows']} legacy lines and the "
+        f"{summary['counts']['migrated_rows']} migrated lines are generated "
+        f"with seed 34, and the {summary['counts']['total_defects']} defects "
         "were planted on purpose so the reconciliation could be proven "
         "against them. What is real is the method: every number above is a "
         "live formula, recomputed from the loaded files. Worst/best month "
