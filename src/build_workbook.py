@@ -9,10 +9,10 @@ Sheets:
   Rowcount Recon      — monthly row counts + revenue, all derived
                         columns as LIVE formulas
   Monthly x Category  — month x category revenue recon (formulas)
-  Key Coverage        — the 12 dropped keys + the 2 duplicate keys
-  Value Diffs         — the 8 altered amounts (formulas)
-  Checksum            — the 18 checksum mismatches + their defect class
-  Defects             — the full 32-defect register (signed impact
+  Key Coverage        — dropped keys + duplicate keys + invented rows
+  Value Diffs         — altered amounts/quantities (formulas)
+  Checksum            — checksum mismatches + their defect class
+  Defects             — the full defect register (signed impact
                         column sums to the revenue gap)
   Lineage             — field mapping + flow
   Data Dictionary     — every column, every KPI, the verdict rule
@@ -25,8 +25,10 @@ recalculates the workbook in LibreOffice and compares every one
 of those values with an independent recompute.
 Usage:  python3 src/build_workbook.py
 """
+import calendar
 import json
 import math
+import sys
 import sqlite3
 from pathlib import Path
 
@@ -59,15 +61,17 @@ PKR_FMT = '#,##0'
 PCT_FMT = '0.00%'
 PCT1_FMT = '0.0%'
 
-MONTH_NAMES = {"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
-               "05": "May", "06": "Jun"}
-CATEGORIES = ["Beauty & Care", "Clothing", "Electronics",
-              "Groceries", "Home & Kitchen"]
+def month_label(month):
+    """'May 2026' from a YYYY-MM month — any month, any year."""
+    return f"{calendar.month_abbr[int(month[5:])]} {month[:4]}"
 
-def field_mapping(summary):
-    """Legacy → target column mapping. The counts (drifted dates,
-    truncated names, changed amounts) come from the reconciliation, so
-    a re-run on other files maps its own numbers — never typed."""
+def field_mapping(summary, facts):
+    """Legacy → target column mapping. The counts and value lists
+    come from the reconciliation, so a re-run on other files maps
+    its own numbers — never typed."""
+    trunc = facts["truncated_lengths"]
+    trunc_note = (f"truncated to {trunc[0]} characters"
+                  if len(trunc) == 1 else "truncated")
     return [
         ("sale_id", "sale_id",
          "Key. Copied verbatim; must be unique in target."),
@@ -77,15 +81,24 @@ def field_mapping(summary):
          f"DD/MM/YYYY text (type drift) — same day, wrong format."),
         ("order_id", "order_id", "Copied verbatim."),
         ("customer_id", "customer_id", "Copied verbatim."),
-        ("channel", "channel", "Copied verbatim (Store / Online / WhatsApp)."),
+        ("channel", "channel",
+         f"Copied verbatim ({' / '.join(facts['channels'])})."),
         ("product", "product",
          f"Copied verbatim. "
          f"{summary['defects_by_class'].get('truncated_text', 0)} target "
-         f"rows arrived truncated to 12 characters."),
+         f"rows arrived {trunc_note}."),
         ("category", "category", "Copied verbatim."),
-        ("qty", "qty", "Copied verbatim; no qty changed in this migration."),
+        ("qty", "qty",
+         "Copied verbatim; no qty changed in this migration."
+         if summary["counts"].get("qty_diffs", 0) == 0 else
+         f"Copied verbatim in principle. "
+         f"{summary['counts']['qty_diffs']} target rows arrived with a "
+         f"different qty."),
         ("unit_price_pkr", "unit_price_pkr",
-         "Copied verbatim; no price changed."),
+         "Copied verbatim; no price changed."
+         if facts["price_diffs"] == 0 else
+         f"Copied verbatim in principle. {facts['price_diffs']} target "
+         f"rows arrived with a different unit price."),
         ("line_amount_pkr", "line_amount_pkr",
          f"Copied verbatim in principle. "
          f"{summary['counts']['amount_diffs']} target rows arrived with a "
@@ -116,6 +129,14 @@ def section_head(ws, row, text, ncols=6):
 
 
 def main():
+    needed = [DB, ROOT / "outputs" / "reconciliation_summary.json",
+              ROOT / "outputs" / "monthly_variance.png",
+              ROOT / "outputs" / "revenue_bridge.png"]
+    missing = [str(q) for q in needed if not q.exists()]
+    if missing:
+        print("FAIL: missing " + ", ".join(missing)
+              + " — run load_data, reconcile and build_charts first")
+        return 1
     conn = sqlite3.connect(DB)
     conn.row_factory = sqlite3.Row
     recon = [dict(r) for r in conn.execute(
@@ -137,13 +158,39 @@ def main():
         "SELECT * FROM recon_checksum WHERE status = 'mismatch' ORDER BY sale_id")]
     defects = [dict(r) for r in conn.execute(
         "SELECT * FROM recon_defects ORDER BY month, defect_type, sale_id")]
+    extra = [dict(r) for r in conn.execute(
+        "SELECT * FROM recon_extra_keys ORDER BY sale_id")]
+    facts = {
+        "channels": [r[0] for r in conn.execute(
+            "SELECT DISTINCT channel FROM legacy_sales ORDER BY channel")],
+        "n_products": conn.execute(
+            "SELECT COUNT(DISTINCT product) FROM legacy_sales").fetchone()[0],
+        "n_categories": conn.execute(
+            "SELECT COUNT(DISTINCT category) FROM legacy_sales").fetchone()[0],
+        "n_customers": conn.execute(
+            "SELECT COUNT(DISTINCT customer_id) FROM legacy_sales").fetchone()[0],
+        "price_diffs": conn.execute(
+            "SELECT COUNT(*) FROM legacy_sales l JOIN target_sales t "
+            "ON t.sale_id = l.sale_id AND t.row_no = (SELECT MIN(row_no) "
+            "FROM target_sales WHERE sale_id = l.sale_id) "
+            "WHERE ABS(t.unit_price_pkr - l.unit_price_pkr) > 0.01"
+        ).fetchone()[0],
+        "truncated_lengths": sorted({
+            len(r[0]) for r in conn.execute(
+                "SELECT t.product FROM recon_defects d "
+                "JOIN target_sales t ON t.sale_id = d.sale_id "
+                "WHERE d.defect_type = 'truncated_text'")}),
+    }
     conn.close()
     summary = json.loads((ROOT / "outputs" / "reconciliation_summary.json").read_text())
 
     mismatch_class = {}
     for d in defects:
-        if d["defect_type"] in ("amount_altered", "truncated_text", "type_drift"):
-            mismatch_class.setdefault(d["sale_id"], d["defect_type"])
+        if d["defect_type"] not in ("dropped_row", "duplicate_key",
+                                    "extra_row"):
+            mismatch_class.setdefault(d["sale_id"], [])
+            if d["defect_type"] not in mismatch_class[d["sale_id"]]:
+                mismatch_class[d["sale_id"]].append(d["defect_type"])
 
     wb = Workbook()
 
@@ -158,7 +205,7 @@ def main():
     for i, m in enumerate(recon):
         r = i + 2
         ws.cell(row=r, column=1,
-               value=f"{MONTH_NAMES[m['month'][5:]]} {m['month'][:4]}")
+               value=month_label(m["month"]))
         ws.cell(row=r, column=2, value=m["legacy_rows"])
         ws.cell(row=r, column=3, value=m["target_rows"])
         ws.cell(row=r, column=4, value=f"=B{r}-C{r}")
@@ -174,13 +221,15 @@ def main():
         for c in range(1, len(headers) + 1):
             ws.cell(row=r, column=c).border = BOX
             ws.cell(row=r, column=c).font = BODY_FONT
-    r = 8
+    r = 2 + len(recon)
+    recon_total_row = r
     ws.cell(row=r, column=1, value="TOTAL").font = Font(bold=True, size=11)
-    for c, f in ((2, "=SUM(B2:B7)"), (3, "=SUM(C2:C7)"), (4, "=B8-C8"),
-                 (5, "=SUM(E2:E7)"), (6, "=SUM(F2:F7)"), (7, "=F8-E8")):
+    for c, f in ((2, f"=SUM(B2:B{r - 1})"), (3, f"=SUM(C2:C{r - 1})"),
+                 (4, f"=B{r}-C{r}"), (5, f"=SUM(E2:E{r - 1})"),
+                 (6, f"=SUM(F2:F{r - 1})"), (7, f"=F{r}-E{r}")):
         ws.cell(row=r, column=c, value=f).font = Font(bold=True, size=11)
         ws.cell(row=r, column=c).number_format = '#,##0' if c <= 4 else PKR_FMT
-    ws.cell(row=r, column=8, value="=IF(E8=0,\"\",G8/E8)").number_format = PCT_FMT
+    ws.cell(row=r, column=8, value=f"=IF(E{r}=0,\"\",G{r}/E{r})").number_format = PCT_FMT
     ws.cell(row=r, column=8).font = Font(bold=True, size=11)
     for c in range(1, len(headers) + 1):
         ws.cell(row=r, column=c).border = BOX
@@ -203,7 +252,7 @@ def main():
     for i, m in enumerate(monthly_cat):
         r = i + 2
         wc.cell(row=r, column=1,
-               value=f"{MONTH_NAMES[m['month'][5:]]} {m['month'][:4]}")
+               value=month_label(m["month"]))
         wc.cell(row=r, column=2, value=m["category"])
         wc.cell(row=r, column=3, value=m["legacy_rows"])
         wc.cell(row=r, column=4, value=m["target_rows"])
@@ -220,14 +269,15 @@ def main():
         for c in range(1, len(cheaders) + 1):
             wc.cell(row=r, column=c).border = BOX
             wc.cell(row=r, column=c).font = BODY_FONT
-    r = 32
+    r = 2 + len(monthly_cat)
     wc.cell(row=r, column=1, value="TOTAL").font = Font(bold=True, size=11)
     wc.cell(row=r, column=2, value="All categories").font = Font(bold=True, size=11)
-    for c, f in ((3, "=SUM(C2:C31)"), (4, "=SUM(D2:D31)"), (5, "=C32-D32"),
-                 (6, "=SUM(F2:F31)"), (7, "=SUM(G2:G31)"), (8, "=G32-F32")):
+    for c, f in ((3, f"=SUM(C2:C{r - 1})"), (4, f"=SUM(D2:D{r - 1})"),
+                 (5, f"=C{r}-D{r}"), (6, f"=SUM(F2:F{r - 1})"),
+                 (7, f"=SUM(G2:G{r - 1})"), (8, f"=G{r}-F{r}")):
         wc.cell(row=r, column=c, value=f).font = Font(bold=True, size=11)
         wc.cell(row=r, column=c).number_format = '#,##0' if c <= 5 else PKR_FMT
-    wc.cell(row=r, column=9, value="=IF(F32=0,\"\",H32/F32)").number_format = PCT_FMT
+    wc.cell(row=r, column=9, value=f"=IF(F{r}=0,\"\",H{r}/F{r})").number_format = PCT_FMT
     wc.cell(row=r, column=9).font = Font(bold=True, size=11)
     for c in range(1, len(cheaders) + 1):
         wc.cell(row=r, column=c).border = BOX
@@ -259,7 +309,7 @@ def main():
         r = i + 3
         wk.cell(row=r, column=1, value=d["sale_id"])
         wk.cell(row=r, column=2,
-               value=f"{MONTH_NAMES[d['month'][5:]]} {d['month'][:4]}")
+               value=month_label(d["month"]))
         wk.cell(row=r, column=3, value=d["legacy_amount_pkr"])
         wk.cell(row=r, column=3).number_format = PKR_FMT
         wk.cell(row=r, column=4, value=d["legacy_product"])
@@ -268,46 +318,95 @@ def main():
         for c in range(1, 7):
             wk.cell(row=r, column=c).border = BOX
             wk.cell(row=r, column=c).font = BODY_FONT
-    r = 15
+    r = 3 + len(dropped)
+    dropped_total_row = r
     wk.cell(row=r, column=1, value="TOTAL DROPPED").font = Font(bold=True, size=11)
-    wk.cell(row=r, column=3, value="=SUM(C3:C14)").font = Font(bold=True, size=11)
+    wk.cell(row=r, column=3,
+            value=f"=SUM(C3:C{r - 1})" if dropped else 0).font = Font(bold=True, size=11)
     wk.cell(row=r, column=3).number_format = PKR_FMT
     wk.cell(row=r, column=4,
            value="revenue that never arrived").font = BODY_FONT
     for c in range(1, 7):
         wk.cell(row=r, column=c).border = BOX
         wk.cell(row=r, column=c).fill = LIGHT_FILL
-    wk.merge_cells("A17:F17")
-    wk["A17"] = (f"DUPLICATE KEYS — keys appearing twice in the target "
-                 f"({len(dups)})")
-    wk["A17"].font = Font(color="FFFFFF", bold=True, size=11)
-    wk["A17"].fill = NAVY_FILL
+    dup_title_row = dropped_total_row + 2
+    wk.merge_cells(f"A{dup_title_row}:F{dup_title_row}")
+    wk.cell(row=dup_title_row, column=1,
+            value=f"DUPLICATE KEYS — keys appearing more than once in "
+                  f"the target ({len(dups)})")
+    wk.cell(row=dup_title_row, column=1).font = Font(
+        color="FFFFFF", bold=True, size=11)
+    wk.cell(row=dup_title_row, column=1).fill = NAVY_FILL
     dheaders = ["Sale ID", "Month", "Occurrences", "First row no",
                 "Last row no", "Amount counted twice (PKR)"]
+    dup_header_row = dup_title_row + 1
     for c, h in enumerate(dheaders, start=1):
-        cell = wk.cell(row=18, column=c, value=h)
+        cell = wk.cell(row=dup_header_row, column=c, value=h)
         cell.fill = NAVY_FILL
         cell.font = HEAD_FONT
         cell.border = BOX
         cell.alignment = Alignment(horizontal="center", vertical="center")
     for i, d in enumerate(dups):
-        r = i + 19
+        r = dup_header_row + 1 + i
         wk.cell(row=r, column=1, value=d["sale_id"])
         wk.cell(row=r, column=2,
-               value=f"{MONTH_NAMES[dup_month[d['sale_id']][5:]]} "
-                     f"{dup_month[d['sale_id']][:4]}")
+               value=month_label(dup_month[d["sale_id"]]))
         wk.cell(row=r, column=3, value=d["occurrences"])
         wk.cell(row=r, column=4, value=d["first_row_no"])
         wk.cell(row=r, column=5, value=d["last_row_no"])
-        wk.cell(row=r, column=6, value=d["duplicated_amount_pkr"] / 2)
+        wk.cell(row=r, column=6,
+                value=d["duplicated_amount_pkr"] - d["first_amount_pkr"])
         wk.cell(row=r, column=6).number_format = PKR_FMT
         for c in range(1, 7):
             wk.cell(row=r, column=c).border = BOX
             wk.cell(row=r, column=c).font = BODY_FONT
-    r = 21
+    r = dup_header_row + 1 + len(dups)
+    dup_total_row = r
     wk.cell(row=r, column=1, value="TOTAL DOUBLE-COUNTED").font = Font(bold=True, size=11)
-    wk.cell(row=r, column=6, value="=SUM(F19:F20)").font = Font(bold=True, size=11)
+    wk.cell(row=r, column=6,
+            value=f"=SUM(F{dup_header_row + 1}:F{r - 1})" if dups else 0
+            ).font = Font(bold=True, size=11)
     wk.cell(row=r, column=6).number_format = PKR_FMT
+    for c in range(1, 7):
+        wk.cell(row=r, column=c).border = BOX
+        wk.cell(row=r, column=c).fill = LIGHT_FILL
+    # Invented rows: target keys with no legacy row.
+    extra_title_row = dup_total_row + 2
+    wk.merge_cells(f"A{extra_title_row}:F{extra_title_row}")
+    wk.cell(row=extra_title_row, column=1,
+            value=f"INVENTED ROWS — target lines never in the legacy "
+                  f"file ({len(extra)})")
+    wk.cell(row=extra_title_row, column=1).font = Font(
+        color="FFFFFF", bold=True, size=11)
+    wk.cell(row=extra_title_row, column=1).fill = NAVY_FILL
+    eheaders = ["Sale ID", "Month", "Target amount (PKR)",
+                "Target product", "Status", "Note"]
+    extra_header_row = extra_title_row + 1
+    for c, h in enumerate(eheaders, start=1):
+        cell = wk.cell(row=extra_header_row, column=c, value=h)
+        cell.fill = NAVY_FILL
+        cell.font = HEAD_FONT
+        cell.border = BOX
+        cell.alignment = Alignment(horizontal="center", vertical="center")
+    for i, e in enumerate(extra):
+        r = extra_header_row + 1 + i
+        wk.cell(row=r, column=1, value=e["sale_id"])
+        wk.cell(row=r, column=2, value=month_label(e["month"]))
+        wk.cell(row=r, column=3, value=e["target_amount_pkr"])
+        wk.cell(row=r, column=3).number_format = PKR_FMT
+        wk.cell(row=r, column=4, value=e["target_product"])
+        wk.cell(row=r, column=5, value="invented")
+        wk.cell(row=r, column=6, value="not in legacy — remove or explain")
+        for c in range(1, 7):
+            wk.cell(row=r, column=c).border = BOX
+            wk.cell(row=r, column=c).font = BODY_FONT
+    r = extra_header_row + 1 + len(extra)
+    extra_total_row = r
+    wk.cell(row=r, column=1, value="TOTAL INVENTED").font = Font(bold=True, size=11)
+    wk.cell(row=r, column=3,
+            value=f"=SUM(C{extra_header_row + 1}:C{r - 1})" if extra else 0
+            ).font = Font(bold=True, size=11)
+    wk.cell(row=r, column=3).number_format = PKR_FMT
     for c in range(1, 7):
         wk.cell(row=r, column=c).border = BOX
         wk.cell(row=r, column=c).fill = LIGHT_FILL
@@ -340,7 +439,7 @@ def main():
         r = i + 3
         wv.cell(row=r, column=1, value=v["sale_id"])
         wv.cell(row=r, column=2,
-               value=f"{MONTH_NAMES[v['month'][5:]]} {v['month'][:4]}")
+               value=month_label(v["month"]))
         wv.cell(row=r, column=3, value=v["legacy_qty"])
         wv.cell(row=r, column=4, value=v["target_qty"])
         wv.cell(row=r, column=5, value=f"=D{r}-C{r}")
@@ -356,12 +455,14 @@ def main():
         for c in range(1, 10):
             wv.cell(row=r, column=c).border = BOX
             wv.cell(row=r, column=c).font = BODY_FONT
-    r = 11
+    r = 3 + len(value_diffs)
     wv.cell(row=r, column=1, value="TOTAL").font = Font(bold=True, size=11)
-    for c, f in ((6, "=SUM(F3:F10)"), (7, "=SUM(G3:G10)"), (8, "=SUM(H3:H10)")):
+    for c, f in ((6, f"=SUM(F3:F{r - 1})" if value_diffs else 0),
+                 (7, f"=SUM(G3:G{r - 1})" if value_diffs else 0),
+                 (8, f"=SUM(H3:H{r - 1})" if value_diffs else 0)):
         wv.cell(row=r, column=c, value=f).font = Font(bold=True, size=11)
         wv.cell(row=r, column=c).number_format = PKR_FMT
-    wv.cell(row=r, column=9, value="=IF(F11=0,\"\",H11/F11)").number_format = PCT_FMT
+    wv.cell(row=r, column=9, value=f"=IF(F{r}=0,\"\",H{r}/F{r})").number_format = PCT_FMT
     wv.cell(row=r, column=9).font = Font(bold=True, size=11)
     for c in range(1, 10):
         wv.cell(row=r, column=c).border = BOX
@@ -394,18 +495,22 @@ def main():
         r = i + 3
         wh.cell(row=r, column=1, value=m["sale_id"])
         wh.cell(row=r, column=2,
-               value=f"{MONTH_NAMES[m['month'][5:]]} {m['month'][:4]}")
+               value=month_label(m["month"]))
         wh.cell(row=r, column=3, value=m["legacy_hash"][:12])
         wh.cell(row=r, column=4, value=m["target_hash"][:12])
         wh.cell(row=r, column=5, value="mismatch")
         wh.cell(row=r, column=6,
-               value=mismatch_class.get(m["sale_id"], "unexplained"))
+               value=", ".join(mismatch_class.get(m["sale_id"],
+                                               ["unexplained"])))
         for c in range(1, 7):
             wh.cell(row=r, column=c).border = BOX
             wh.cell(row=r, column=c).font = BODY_FONT
-    r = 21
+    r = 3 + len(mismatches)
+    checksum_total_row = r
     wh.cell(row=r, column=1, value="TOTAL MISMATCHES").font = Font(bold=True, size=11)
-    wh.cell(row=r, column=5, value=f"=COUNTA(A3:A20)").font = Font(bold=True, size=11)
+    wh.cell(row=r, column=5,
+            value=f"=COUNTA(A3:A{r - 1})" if mismatches else 0
+            ).font = Font(bold=True, size=11)
     for c in range(1, 7):
         wh.cell(row=r, column=c).border = BOX
         wh.cell(row=r, column=c).fill = LIGHT_FILL
@@ -437,7 +542,7 @@ def main():
         wd.cell(row=r, column=1, value=d["defect_type"])
         wd.cell(row=r, column=2, value=d["sale_id"])
         wd.cell(row=r, column=3,
-               value=f"{MONTH_NAMES[d['month'][5:]]} {d['month'][:4]}")
+               value=month_label(d["month"]))
         wd.cell(row=r, column=4, value=d["detail"])
         wd.cell(row=r, column=5, value=d["revenue_impact_pkr"])
         wd.cell(row=r, column=5).number_format = PKR_FMT
@@ -452,15 +557,18 @@ def main():
             wd.cell(row=r, column=c).alignment = Alignment(
                 wrap_text=True, vertical="top")
         wd.row_dimensions[r].height = 30
-    r = 35
+    r = 3 + len(defects)
+    defects_total_row = r
     wd.cell(row=r, column=1, value="TOTAL").font = Font(bold=True, size=11)
-    wd.cell(row=r, column=5, value="=SUM(E3:E34)").font = Font(bold=True, size=11)
+    wd.cell(row=r, column=5,
+            value=f"=SUM(E3:E{r - 1})" if defects else 0).font = Font(bold=True, size=11)
     wd.cell(row=r, column=5).number_format = PKR_FMT
-    wd.cell(row=r, column=6, value="=SUM(F3:F34)").font = Font(bold=True, size=11)
+    wd.cell(row=r, column=6,
+            value=f"=SUM(F3:F{r - 1})" if defects else 0).font = Font(bold=True, size=11)
     wd.cell(row=r, column=6).number_format = PKR_FMT
     wd.cell(row=r, column=4,
            value="Signed impact total = the revenue gap "
-                 "(legacy − migrated)").font = BODY_FONT
+                 "(migrated − legacy)").font = BODY_FONT
     for c in range(1, 7):
         wd.cell(row=r, column=c).border = BOX
         wd.cell(row=r, column=c).fill = LIGHT_FILL
@@ -481,8 +589,10 @@ def main():
     wl["A1"] = "Lineage — Beas Mart post-migration validation"
     wl["A1"].font = TITLE_FONT
     wl.merge_cells("A2:C2")
-    wl["A2"] = ("legacy_sales.csv (900) → staging_legacy → legacy_sales  ·  "
-                "migrated_sales.csv (890) → staging_target → target_sales  ·  "
+    wl["A2"] = (f"legacy_sales.csv ({summary['counts']['legacy_rows']}) → "
+                "staging_legacy → legacy_sales  ·  "
+                f"migrated_sales.csv ({summary['counts']['migrated_rows']}) → "
+                "staging_target → target_sales  ·  "
                 "sql/01–05 → recon tables  ·  src/reconcile.py → verdict")
     wl["A2"].font = SUB_FONT
     wl["A2"].alignment = Alignment(wrap_text=True, vertical="top")
@@ -494,7 +604,7 @@ def main():
         cell.font = HEAD_FONT
         cell.border = BOX
         cell.alignment = Alignment(horizontal="center", vertical="center")
-    for i, (a, b, c) in enumerate(field_mapping(summary)):
+    for i, (a, b, c) in enumerate(field_mapping(summary, facts)):
         r = i + 5
         wl.cell(row=r, column=1, value=a)
         wl.cell(row=r, column=2, value=b)
@@ -505,13 +615,15 @@ def main():
             cell.font = BODY_FONT
             cell.alignment = Alignment(wrap_text=True, vertical="top")
         wl.row_dimensions[r].height = 30
-    r = 16
+    r = 5 + len(field_mapping(summary, facts)) + 1
     wl.merge_cells(f"A{r}:C{r}")
     wl.cell(row=r, column=1,
            value="What is deliberately NOT carried over: nothing. Every legacy "
                  "column has a target column and every legacy key should have "
-                 "a target row — the 12 dropped keys are defects, not design, "
-                 "and the 2 duplicate keys are defects to delete, not rows to keep.")
+                 f"a target row — the {len(dropped)} dropped keys are defects, "
+                 f"not design, the {len(dups)} duplicate keys are defects to "
+                 f"delete, and the {len(extra)} invented rows are defects to "
+                 "remove or explain.")
     wl.cell(row=r, column=1).font = BODY_FONT
     wl.cell(row=r, column=1).alignment = Alignment(wrap_text=True, vertical="top")
     wl.row_dimensions[r].height = 45
@@ -527,37 +639,41 @@ def main():
     rows = [
         ("FILE / TABLE", "COLUMN", "MEANING"),
         ("data/raw/legacy_sales.csv", "sale_id",
-         "Sale-line key, S-nnnn (900 lines, Jan–Jun 2026). The source of truth."),
+         f"Sale-line key ({summary['counts']['legacy_rows']} lines, "
+         f"{summary['period']}). The source of truth."),
         ("data/raw/legacy_sales.csv", "sale_date",
          "Date of the sale, ISO YYYY-MM-DD."),
         ("data/raw/legacy_sales.csv", "order_id / customer_id",
-         "Order number and customer code (CUST-nnn, 400-customer pool)."),
+         f"Order number and customer code "
+         f"({facts['n_customers']} customers in the legacy file)."),
         ("data/raw/legacy_sales.csv", "channel",
-         "Store, Online or WhatsApp."),
+         f"{', '.join(facts['channels'])}."),
         ("data/raw/legacy_sales.csv", "product / category",
-         "25 products in 5 categories."),
+         f"{facts['n_products']} products in "
+         f"{facts['n_categories']} categories."),
         ("data/raw/legacy_sales.csv", "qty / unit_price_pkr",
          "Quantity and selling price per unit."),
         ("data/raw/legacy_sales.csv", "line_amount_pkr",
          "qty × unit_price — the line's value."),
         ("data/raw/migrated_sales.csv", "same 10 columns",
          f"The target after the move "
-         f"({summary['counts']['migrated_rows']} lines). Same columns, same "
-         f"keys — with {summary['counts']['total_defects']} planted defects "
+         f"({summary['counts']['migrated_rows']} lines). Same columns — "
+         f"with {summary['counts']['total_defects']} defects "
          f"the recon must find."),
         ("data/raw/data_manifest.json", "planted_defects",
          "The planted-defect list (counts + sale_ids) the checks verify against."),
         ("KPI — row diff", "recon_rowcount",
          f"Legacy rows − target rows, by month. {total['row_diff']} rows "
-         f"short overall."),
+         f"{'short' if total['row_diff'] >= 0 else 'over'} overall."),
         ("KPI — revenue diff", "recon_rowcount",
          f"Target revenue − legacy revenue, by month. "
          f"{money(total['revenue_diff_pkr'])} overall "
          f"({total['revenue_diff_pct']:.2f}%)."),
         ("KPI — dropped revenue %", "recon_verdict",
          f"Dropped revenue ÷ legacy revenue = "
-         f"{summary['revenue']['dropped_revenue_pct']:.2f}% — above the "
-         f"{summary['verdict_rule']['dropped_revenue_pct_limit']}% limit."),
+         f"{summary['revenue']['dropped_revenue_pct']:.2f}% — "
+         f"{'above' if summary['revenue']['dropped_revenue_pct'] > summary['verdict_rule']['dropped_revenue_pct_limit'] else 'within'} "
+         f"the {summary['verdict_rule']['dropped_revenue_pct_limit']}% limit."),
         ("KPI — checksum", "recon_checksum",
          f"sha256 of the canonical row string, legacy vs target (first "
          f"occurrence per key). {summary['counts']['checksum_mismatch']} "
@@ -568,9 +684,10 @@ def main():
          f"difference "
          f"{money(summary['revenue']['total_abs_amount_diff_pkr'])}."),
         ("Verdict rule", "src/reconcile.py",
-         "NO-GO if dropped revenue > 0.5%, OR any amount differs, OR any "
-         "key is duplicated. CONDITIONAL GO if only cosmetic defects remain. "
-         "GO if zero defects."),
+         "NO-GO if dropped revenue > 0.5%, OR any amount or qty differs, "
+         "OR any key is duplicated, OR rows were invented, OR any other "
+         "field changed. CONDITIONAL GO if defects remain but none blocks "
+         "sign-off. GO if zero defects."),
         ("Verdict — worst / best month", "Verdict C14 / C15",
          "MINIFS / MAXIFS over the monthly variance % column, written "
          "with the _xlfn. prefix so LibreOffice recalculates them."),
@@ -611,13 +728,14 @@ def main():
     cov["A1"] = "Beas Mart — Post-Migration Data Validation Pack"
     cov["A1"].font = TITLE_FONT
     cov.merge_cells("A2:F2")
-    cov["A2"] = ("January–June 2026  ·  The move already happened — did "
+    cov["A2"] = (f"{summary['period']}  ·  The move already happened — did "
                  "anything break?  ·  SAMPLE data — fictional general store, "
                  "Faisalabad")
     cov["A2"].font = SUB_FONT
     cov.merge_cells("A3:F3")
-    cov["A3"] = ("Every number below is a live formula on the Rowcount Recon, "
-                 "Key Coverage, Value Diffs, Checksum and Defects sheets")
+    cov["A3"] = ("The KPI values below are live formulas on the Rowcount "
+                 "Recon, Key Coverage, Value Diffs, Checksum and Defects "
+                 "sheets; the verdict itself comes from src/reconcile.py")
     cov["A3"].font = SMALL_FONT
 
     section_head(cov, 4, "THE VERDICT")
@@ -632,8 +750,11 @@ def main():
     v.fill = RED_FILL
     v.alignment = Alignment(horizontal="center", vertical="center")
     cov.merge_cells("E5:F5")
-    cov.cell(row=5, column=5,
-            value="Do not sign off — fix, re-run, re-validate").font = BODY_FONT
+    cov.cell(row=5, column=5, value={
+        "NO-GO": "Do not sign off — fix, re-run, re-validate",
+        "CONDITIONAL GO": "Sign off only after the fixes below",
+        "GO": "Safe to sign off",
+    }[summary["verdict"]]).font = BODY_FONT
     cov.cell(row=5, column=5).border = BOX
     cov.row_dimensions[5].height = 24
 
@@ -650,43 +771,64 @@ def main():
         cov[col].border = BOX
 
     rev = summary["revenue"]
+    n_months = len(recon)
+    last_month_row = recon_total_row - 1
+    dropped_note = (
+        f"{len(dropped) // n_months} per month, every month"
+        if n_months and len(dropped) % n_months == 0 and dropped
+        and all(sum(1 for d in dropped if d["month"] == m["month"])
+                == len(dropped) // n_months for m in recon)
+        else f"{len(dropped)} legacy lines never arrived")
     cards = [
-        ("Legacy rows", "='Rowcount Recon'!B8", "PKR",
+        ("Legacy rows", f"='Rowcount Recon'!B{recon_total_row}", "num",
          f"{summary['counts']['legacy_rows']} sale lines in the source file"),
-        ("Migrated rows", "='Rowcount Recon'!C8", "PKR",
+        ("Migrated rows", f"='Rowcount Recon'!C{recon_total_row}", "num",
          f"{summary['counts']['migrated_rows']} lines arrived "
          f"({summary['counts']['dropped_keys']} dropped, "
          f"{summary['counts']['duplicate_keys']} duplicated)"),
-        ("Dropped keys", "=COUNTA('Key Coverage'!A3:A14)", "num",
-         "2 per month, every month"),
-        ("Legacy revenue (PKR)", "='Rowcount Recon'!E8", "PKR",
-         "the source of truth"),
-        ("Migrated revenue (PKR)", "='Rowcount Recon'!F8", "PKR",
-         "as stored in the target file"),
-        ("Revenue gap (PKR)", "='Rowcount Recon'!G8", "PKR",
-         f"{rev['revenue_diff_pct']:.2f}% of legacy revenue"),
-        ("Dropped revenue (PKR)", "=SUM('Key Coverage'!C3:C14)", "PKR",
-         f"{rev['dropped_revenue_pct']:.2f}% of legacy revenue — above the "
-         f"{summary['verdict_rule']['dropped_revenue_pct_limit']}% limit"),
+        ("Dropped keys",
+         "=COUNTIF('Key Coverage'!E:E,\"dropped\")", "num", dropped_note),
+        ("Legacy revenue (PKR)", f"='Rowcount Recon'!E{recon_total_row}",
+         "PKR", "the source of truth"),
+        ("Migrated revenue (PKR)", f"='Rowcount Recon'!F{recon_total_row}",
+         "PKR", "as stored in the target file"),
+        ("Revenue gap (PKR)", f"='Rowcount Recon'!G{recon_total_row}",
+         "PKR", f"{rev['revenue_diff_pct']:.2f}% of legacy revenue"),
+        ("Dropped revenue (PKR)",
+         "=SUMIF('Key Coverage'!E:E,\"dropped\",'Key Coverage'!C:C)",
+         "PKR",
+         f"{rev['dropped_revenue_pct']:.2f}% of legacy revenue — "
+         f"{'above' if rev['dropped_revenue_pct'] > summary['verdict_rule']['dropped_revenue_pct_limit'] else 'within'} "
+         f"the {summary['verdict_rule']['dropped_revenue_pct_limit']}% limit"),
         ("Worst month variance (MINIFS)",
-         "=_xlfn.MINIFS('Rowcount Recon'!H2:H7,'Rowcount Recon'!H2:H7,\"<0\")",
+         f"=_xlfn.MINIFS('Rowcount Recon'!H2:H{last_month_row},"
+         f"'Rowcount Recon'!H2:H{last_month_row},\"<100\")",
          "pct",
-         "=\"Worst month: \"&INDEX('Rowcount Recon'!A2:A7,MATCH(_xlfn.MINIFS("
-         "'Rowcount Recon'!H2:H7,'Rowcount Recon'!H2:H7,\"<0\"),"
-         "'Rowcount Recon'!H2:H7,0))"),
+         f"=\"Worst month: \"&INDEX('Rowcount Recon'!A2:A{last_month_row},"
+         f"MATCH(_xlfn.MINIFS('Rowcount Recon'!H2:H{last_month_row},"
+         f"'Rowcount Recon'!H2:H{last_month_row},\"<100\"),"
+         f"'Rowcount Recon'!H2:H{last_month_row},0))"),
         ("Best month variance (MAXIFS)",
-         "=_xlfn.MAXIFS('Rowcount Recon'!H2:H7,'Rowcount Recon'!H2:H7,\">-1\")",
+         f"=_xlfn.MAXIFS('Rowcount Recon'!H2:H{last_month_row},"
+         f"'Rowcount Recon'!H2:H{last_month_row},\">-100\")",
          "pct",
-         "=\"Best month: \"&INDEX('Rowcount Recon'!A2:A7,MATCH(_xlfn.MAXIFS("
-         "'Rowcount Recon'!H2:H7,'Rowcount Recon'!H2:H7,\">-1\"),"
-         "'Rowcount Recon'!H2:H7,0))"),
+         f"=\"Best month: \"&INDEX('Rowcount Recon'!A2:A{last_month_row},"
+         f"MATCH(_xlfn.MAXIFS('Rowcount Recon'!H2:H{last_month_row},"
+         f"'Rowcount Recon'!H2:H{last_month_row},\">-100\"),"
+         f"'Rowcount Recon'!H2:H{last_month_row},0))"),
         ("Average monthly variance (AGGREGATE)",
-         "=_xlfn.AGGREGATE(1,6,'Rowcount Recon'!H2:H7)", "pct",
-         "average of the 6 monthly variances, errors ignored"),
-        ("Checksum mismatches", "=COUNTA('Checksum'!A3:A20)", "num",
+         f"=_xlfn.AGGREGATE(1,6,'Rowcount Recon'!H2:H{last_month_row})",
+         "pct",
+         f"average of the {n_months} monthly variances, errors ignored"),
+        ("Checksum mismatches",
+         "=COUNTIF(Checksum!E:E,\"mismatch\")", "num",
          f"of {summary['counts']['matched_keys']} matched keys"),
-        ("Total defects", "=COUNTA('Defects'!A3:A34)", "num",
+        ("Total defects",
+         "=COUNTA(Defects!B:B)-1", "num",
          "every one named in the Defects sheet"),
+        ("Invented rows",
+         "=COUNTIF('Key Coverage'!E:E,\"invented\")", "num",
+         "target lines never in the legacy file"),
     ]
     for i, (label, formula, kind, note) in enumerate(cards):
         r = 7 + i
@@ -707,8 +849,8 @@ def main():
         n.font = BODY_FONT
         n.value = note
 
-    sr = 20
-    section_head(cov, sr, "WHY NO-GO — THE THREE REASONS")
+    sr = 7 + len(cards) + 1
+    section_head(cov, sr, f"WHY {summary['verdict']} — THE REASONS")
     sr += 1
     for j, reason in enumerate(summary["verdict_reasons"], start=1):
         cov.merge_cells(f"A{sr}:F{sr}")
@@ -733,13 +875,27 @@ def main():
     cov.cell(row=sr, column=5).fill = NAVY_FILL
     cov.cell(row=sr, column=5).border = BOX
     sr += 1
-    class_rows = [
-        ("dropped_row", "Dropped rows — never arrived"),
-        ("amount_altered", "Amount altered — money changed"),
-        ("truncated_text", "Truncated text — product names cut"),
-        ("duplicate_key", "Duplicate keys — counted twice"),
-        ("type_drift", "Type drift — dates as DD/MM/YYYY text"),
-    ]
+    class_labels = {
+        "dropped_row": "Dropped rows — never arrived",
+        "amount_altered": "Amount altered — money changed",
+        "qty_changed": "Qty changed",
+        "truncated_text": "Truncated text — product names cut",
+        "duplicate_key": "Duplicate keys — counted more than once",
+        "extra_row": "Invented rows — never in legacy",
+        "field_changed": "Other field changed",
+        "text_changed": "Text changed",
+        "date_changed": "Date changed",
+        "unexplained_mismatch": "Unexplained mismatch",
+        "type_drift": "Type drift — dates as DD/MM/YYYY text",
+    }
+    order = ["dropped_row", "amount_altered", "qty_changed",
+             "truncated_text", "duplicate_key", "extra_row",
+             "field_changed", "text_changed", "date_changed",
+             "unexplained_mismatch", "type_drift"]
+    present = [k for k in order if summary["defects_by_class"].get(k)]
+    present += [k for k in summary["defects_by_class"] if k not in order]
+    class_rows = [(k, class_labels.get(
+        k, k.replace("_", " ").title())) for k in present]
     class_first = sr
     for dtype, label in class_rows:
         cov.merge_cells(f"A{sr}:B{sr}")
@@ -747,12 +903,12 @@ def main():
         cov.cell(row=sr, column=1).border = BOX
         cov.merge_cells(f"C{sr}:D{sr}")
         v = cov.cell(row=sr, column=3,
-                    value=f"=COUNTIF(Defects!A3:A34,\"{dtype}\")")
+                    value=f"=COUNTIF(Defects!A3:A{defects_total_row - 1},\"{dtype}\")")
         v.font = Font(bold=True, size=11)
         v.border = BOX
         cov.merge_cells(f"E{sr}:F{sr}")
         v = cov.cell(row=sr, column=5,
-                    value=f"=SUMIF(Defects!A3:A34,\"{dtype}\",Defects!F3:F34)")
+                    value=f"=SUMIF(Defects!A3:A{defects_total_row - 1},\"{dtype}\",Defects!F3:F{defects_total_row - 1})")
         v.font = Font(bold=True, size=11)
         v.border = BOX
         v.number_format = PKR_FMT
@@ -800,7 +956,7 @@ def main():
         f"{summary['counts']['migrated_rows']} migrated lines are generated "
         f"with seed 34, and the {summary['counts']['total_defects']} defects "
         "were planted on purpose so the reconciliation could be proven "
-        "against them. What is real is the method: every number above is a "
+        "against them. What is real is the method: the KPI values above are "
         "live formula, recomputed from the loaded files. Worst/best month "
         "use MINIFS/MAXIFS and the average month uses AGGREGATE, written "
         "with the _xlfn. prefix so LibreOffice recalculates them. Legacy "
@@ -816,7 +972,8 @@ def main():
 
     wb.save(OUT)
     print(f"wrote {OUT.name} — sheets: {wb.sheetnames}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

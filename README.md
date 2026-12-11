@@ -57,7 +57,7 @@ that changed in any field fails the comparison in
 
 **Reconcile:** five SQL queries the client keeps —
 `01_rowcount_recon.sql` (rows + revenue by month),
-`02_key_coverage.sql` (which keys are missing, which are doubled),
+`02_key_coverage.sql` (which keys are missing, which are doubled, which were invented),
 `03_value_diff.sql` (amount/qty per matched key),
 `04_checksum.sql` (per-row hash comparison),
 `05_monthly_recon.sql` (month × category, so a gap that hides in
@@ -69,9 +69,12 @@ caused it (amount / text / date) — so the register says what
 broke, not just that something broke.
 
 **Verdict (the rule, written in code):** NO-GO if dropped revenue
-exceeds 0.5% of legacy revenue, OR any amount differs, OR any key
-is duplicated; CONDITIONAL GO if only cosmetic defects remain
-(truncated text, drifted date format); GO only on zero defects.
+exceeds 0.5% of legacy revenue, OR any amount or quantity differs,
+OR any key is duplicated, OR the target invented rows that were
+never in the legacy file, OR any other field changed;
+CONDITIONAL GO if defects remain but none blocks sign-off
+(cosmetic text/date-format defects, or dropped revenue within
+the limit); GO only on zero defects.
 This dataset hits two NO-GO grounds at once, so the verdict is
 NO-GO — computed, not asserted.
 
@@ -102,7 +105,7 @@ missing line is reported as dropped, not filled in.
 | `data/README.md` | Data dictionary + the planted defects, by design |
 | `data/schema.sql` | Staging + typed tables (staging_legacy, staging_target, legacy_sales, target_sales) |
 | `sql/01_rowcount_recon.sql` | Row-count + revenue reconciliation by month |
-| `sql/02_key_coverage.sql` | Dropped keys + duplicate keys |
+| `sql/02_key_coverage.sql` | Dropped keys + duplicate keys + invented rows |
 | `sql/03_value_diff.sql` | Amount/qty diffs per matched key |
 | `sql/04_checksum.sql` | Per-row checksum comparison |
 | `sql/05_monthly_recon.sql` | Monthly reconciliation by month × category |
@@ -112,7 +115,7 @@ missing line is reported as dropped, not filled in.
 | `src/build_charts.py` | The 3 charts |
 | `src/build_workbook.py` | Builds the workbook: 9 sheets, live formulas incl. _xlfn. MAXIFS/MINIFS/AGGREGATE |
 | `src/build_report.py` | Builds the 3-page sign-off PDF |
-| `src/checks.py` | Verification suite — 100+ automated checks, all passing (incl. LibreOffice recalc) |
+| `src/checks.py` | Verification suite — 455 automated checks, all passing (incl. LibreOffice recalc) |
 | `requirements.txt` | Pinned: `openpyxl==3.1.2`, `reportlab==5.0.1`, `matplotlib==3.8.4`, `numpy==1.26.4` (Python 3.12) |
 
 ## How it fits together
@@ -124,7 +127,7 @@ data/raw/migrated_sales.csv (890) ──▶ staging_target ──▶ target_sale
                                   │
                                   ▼
                sql/01_rowcount_recon.sql ──▶ recon_rowcount (6 months + TOTAL)
-               sql/02_key_coverage.sql   ──▶ recon_keys (900) + recon_duplicates (2)
+               sql/02_key_coverage.sql   ──▶ recon_keys (900) + recon_duplicates (2) + recon_extra_keys (0)
                sql/03_value_diff.sql     ──▶ recon_value_diff (8)
                sql/04_checksum.sql       ──▶ recon_checksum (888 matched)
                sql/05_monthly_recon.sql  ──▶ recon_monthly_category (30)
@@ -155,7 +158,7 @@ data/raw/migrated_sales.csv (890) ──▶ staging_target ──▶ target_sale
 | Legacy revenue | 9,584,680 | 9,584,680 |
 | Dropped — 12 lines never arrived | −91,724 | 9,492,956 |
 | Amount deltas — 8 lines changed (net) | −1,985 | 9,490,971 |
-| Duplicates — 2 lines counted twice | +8,964 | 9,499,935 |
+| Duplicate copies — 2 extra copies | +8,964 | 9,499,935 |
 | **Migrated revenue** | | **9,499,935** |
 
 The bridge closes to the rupee: every rupee of the gap is
@@ -185,7 +188,7 @@ would have passed April; money would not.
 |---|---|---|
 | Dropped rows | 12 | Legacy lines that never arrived — the money is missing (2 per month) |
 | Amount altered | 8 | Migrated amount differs from legacy — the money is wrong |
-| Truncated text | 6 | Product names cut to 12 characters — cosmetic, fix and re-run |
+| Truncated text | 6 | Product names cut to at most 12 characters — cosmetic, fix and re-run |
 | Duplicate keys | 2 | Key appears twice — revenue counted twice (both in April) |
 | Type drift | 4 | Dates stored as DD/MM/YYYY text — cosmetic, fix and re-run |
 | **Total** | **32** | Every one named by sale_id in `outputs/defects.csv` |
@@ -199,7 +202,7 @@ and date formats did not.
 
 1. **Re-run the migration for the 12 dropped lines** (2 per month) and confirm all 900 keys are present before sign-off.
 2. **Correct the 8 altered amounts to the legacy values** (or prove the legacy file wrong, line by line, with the paper bills) — the target's amounts must equal qty × unit_price again.
-3. **Delete the 2 duplicate target rows** (keep the first occurrence of each key) so no revenue is counted twice.
+3. **Delete the 2 duplicate target rows** (keep the first occurrence of each key) so no revenue is counted more than once.
 4. **Re-store the 4 drifted dates as ISO YYYY-MM-DD** and re-run the type check until it reports 0.
 5. **Restore the 6 truncated product names to their full legacy text** and re-run the checksum until it reports 0 mismatches.
 6. **Re-run this whole pack** (generate → load → reconcile → checks) after the fixes and confirm the verdict reads GO.

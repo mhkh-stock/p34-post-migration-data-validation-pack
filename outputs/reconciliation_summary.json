@@ -6,15 +6,15 @@
   "companion": "P29 audited this move BEFORE it happened (readiness). P34 validates AFTER it happened (did anything break?).",
   "verdict": "NO-GO",
   "verdict_rule": {
-    "no_go_if": "dropped revenue > 0.5% of legacy revenue, OR any amount differs, OR any key is duplicated",
-    "conditional_go_if": "only cosmetic defects remain (truncated text, drifted date format)",
+    "no_go_if": "dropped revenue > 0.5% of legacy revenue, OR any amount or qty differs, OR any key is duplicated, OR the target invented rows, OR any other field changed",
+    "conditional_go_if": "defects remain but none blocks sign-off (cosmetic text/date-format defects, or dropped revenue within the 0.5% limit)",
     "go_if": "zero defects of any kind",
     "dropped_revenue_pct_limit": 0.5
   },
   "verdict_reasons": [
     "dropped revenue PKR 91,724 is 0.96% of legacy revenue \u2014 above the 0.5% limit",
     "8 amounts changed in the move (total absolute difference PKR 4,145)",
-    "2 keys duplicated in the target \u2014 revenue counted twice"
+    "2 keys duplicated in the target \u2014 revenue counted more than once"
   ],
   "counts": {
     "legacy_rows": 900,
@@ -24,6 +24,7 @@
     "checksum_mismatch": 18,
     "dropped_keys": 12,
     "duplicate_keys": 2,
+    "extra_keys": 0,
     "amount_diffs": 8,
     "qty_diffs": 0,
     "type_drift_rows": 4,
@@ -46,7 +47,8 @@
     "dropped_revenue_pct": 0.96,
     "amount_delta_sum_pkr": -1985.0,
     "total_abs_amount_diff_pkr": 4145.0,
-    "duplicate_revenue_pkr": 8964.0
+    "duplicate_revenue_pkr": 8964.0,
+    "extra_revenue_pkr": 0
   },
   "monthly": [
     {
@@ -546,16 +548,19 @@
       "occurrences": 2,
       "first_row_no": 460,
       "last_row_no": 889,
-      "duplicated_amount_pkr": 10524.0
+      "duplicated_amount_pkr": 10524.0,
+      "first_amount_pkr": 5262.0
     },
     {
       "sale_id": "S-0584",
       "occurrences": 2,
       "first_row_no": 576,
       "last_row_no": 890,
-      "duplicated_amount_pkr": 7404.0
+      "duplicated_amount_pkr": 7404.0,
+      "first_amount_pkr": 3702.0
     }
   ],
+  "extra_keys": [],
   "value_diffs": [
     {
       "sale_id": "S-0051",
@@ -908,14 +913,14 @@
       "defect_type": "duplicate_key",
       "sale_id": "S-0467",
       "month": "2026-04",
-      "detail": "key appears 2 times in target (rows 460 and 889); revenue counted twice: PKR 5,262",
+      "detail": "key appears 2 times in target (first at row 460, last at row 889); extra revenue counted: PKR 5,262",
       "revenue_impact_pkr": 5262.0
     },
     {
       "defect_type": "duplicate_key",
       "sale_id": "S-0584",
       "month": "2026-04",
-      "detail": "key appears 2 times in target (rows 576 and 890); revenue counted twice: PKR 3,702",
+      "detail": "key appears 2 times in target (first at row 576, last at row 890); extra revenue counted: PKR 3,702",
       "revenue_impact_pkr": 3702.0
     },
     {
@@ -985,7 +990,7 @@
   "fix_list": [
     "Re-run the migration for the 12 dropped lines (2 per month) and confirm all 900 keys are present before sign-off.",
     "Correct the 8 altered amounts to the legacy values (or prove the legacy file wrong, line by line, with the paper bills) \u2014 the target's amounts must equal qty x unit_price again.",
-    "Delete the 2 duplicate target rows (keep the first occurrence of each key) so no revenue is counted twice.",
+    "Delete the 2 duplicate target rows (keep the first occurrence of each key) so no revenue is counted more than once.",
     "Re-store the 4 drifted dates as ISO YYYY-MM-DD and re-run the type check until it reports 0.",
     "Restore the 6 truncated product names to their full legacy text and re-run the checksum until it reports 0 mismatches.",
     "Re-run this whole pack (generate -> load -> reconcile -> checks) after the fixes and confirm the verdict reads GO."

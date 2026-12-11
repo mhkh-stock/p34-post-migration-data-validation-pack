@@ -17,6 +17,7 @@ DROP TABLE IF EXISTS target_sales;
 DROP TABLE IF EXISTS recon_rowcount;
 DROP TABLE IF EXISTS recon_keys;
 DROP TABLE IF EXISTS recon_duplicates;
+DROP TABLE IF EXISTS recon_extra_keys;
 DROP TABLE IF EXISTS recon_value_diff;
 DROP TABLE IF EXISTS recon_checksum;
 DROP TABLE IF EXISTS recon_monthly_category;

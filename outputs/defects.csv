@@ -20,8 +20,8 @@ amount_altered,S-0566,2026-04,"amount PKR 6,778 -> PKR 5,924 (delta -854)",-854.
 amount_altered,S-0586,2026-04,"amount PKR 8,762 -> PKR 8,959 (delta +197)",197.0
 dropped_row,S-0460,2026-04,"legacy line 'Microwave Oven' (PKR 22,289) never arrived",22289.0
 dropped_row,S-0510,2026-04,"legacy line 'Face Cream' (PKR 1,732) never arrived",1732.0
-duplicate_key,S-0467,2026-04,"key appears 2 times in target (rows 460 and 889); revenue counted twice: PKR 5,262",5262.0
-duplicate_key,S-0584,2026-04,"key appears 2 times in target (rows 576 and 890); revenue counted twice: PKR 3,702",3702.0
+duplicate_key,S-0467,2026-04,"key appears 2 times in target (first at row 460, last at row 889); extra revenue counted: PKR 5,262",5262.0
+duplicate_key,S-0584,2026-04,"key appears 2 times in target (first at row 576, last at row 890); extra revenue counted: PKR 3,702",3702.0
 type_drift,S-0458,2026-04,date '2026-04-02' -> '02/04/2026',0.0
 dropped_row,S-0610,2026-05,"legacy line 'Air Cooler' (PKR 17,398) never arrived",17398.0
 dropped_row,S-0660,2026-05,"legacy line 'Winter Shawl' (PKR 5,448) never arrived",5448.0

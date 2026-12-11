@@ -6,7 +6,7 @@
 proves, row by row and rupee by rupee, whether the move broke
 anything: a row-count reconciliation by month and by category, a
 key-coverage check (which legacy keys are missing, which appear
-twice), a value-diff on amount and quantity per matched key, a
+more than once, and which target rows were invented), a value-diff on amount and quantity per matched key, a
 per-row checksum comparison, null and type checks, a duplicate-key
 check, a lineage document (source file → staging → target, with the
 field mapping table), and a verdict — GO / CONDITIONAL GO / NO-GO —
@@ -33,7 +33,7 @@ came out NO-GO on two independent grounds: dropped revenue
 PKR 91,724 is 0.96% of legacy revenue (above the 0.5% limit) and
 8 amounts changed. The money bridge closes to the rupee: legacy
 PKR 9,584,680 − dropped PKR 91,724 + amount deltas PKR −1,985 +
-duplicates counted twice PKR 8,964 = migrated PKR 9,499,935.
+duplicate copies PKR 8,964 = migrated PKR 9,499,935.
 
 ## Tiers (Hashir's band)
 
@@ -67,4 +67,4 @@ losing PKR 15,714 — caught because the pack reconciles money, not
 just rows — a verified 3-page sign-off PDF, a workbook whose
 formulas were recalculated in LibreOffice with zero error values
 (including the MAXIFS/MINIFS/AGGREGATE lookups), and a full
-verification suite passing.
+verification suite passing (455 checks).

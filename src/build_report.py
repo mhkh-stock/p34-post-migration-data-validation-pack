@@ -9,7 +9,9 @@ nothing is typed here.
 
 Usage:  python3 src/build_report.py
 """
+import calendar
 import json
+import sys
 from pathlib import Path
 
 from reportlab.lib import colors
@@ -29,10 +31,12 @@ GREY = colors.HexColor("#404040")
 LIGHT = colors.HexColor("#E8EDF3")
 RED_BG = colors.HexColor("#F4CCCC")
 
-MONTH_NAMES = {"01": "Jan", "02": "Feb", "03": "Mar", "04": "Apr",
-               "05": "May", "06": "Jun"}
-FULL_MONTH_NAMES = {"01": "January", "02": "February", "03": "March",
-                    "04": "April", "05": "May", "06": "June"}
+def month_name(month):
+    return calendar.month_abbr[int(month[5:])]
+
+
+def full_month_name(month):
+    return calendar.month_name[int(month[5:])]
 
 
 def money(n):
@@ -40,7 +44,16 @@ def money(n):
 
 
 def main():
-    s = json.loads((ROOT / "outputs" / "reconciliation_summary.json").read_text())
+    summary_path = ROOT / "outputs" / "reconciliation_summary.json"
+    charts = [ROOT / "outputs" / n for n in
+              ("monthly_variance.png", "revenue_bridge.png",
+               "defect_breakdown.png")]
+    missing = [str(q) for q in [summary_path, *charts] if not q.exists()]
+    if missing:
+        print("FAIL: missing " + ", ".join(missing)
+              + " — run load_data, reconcile and build_charts first")
+        return 1
+    s = json.loads(summary_path.read_text())
     rev = s["revenue"]
     counts = s["counts"]
 
@@ -82,9 +95,10 @@ def main():
 
     kpi_rows = [
         ("Legacy rows", f"{counts['legacy_rows']:,}",
-         f"{counts['legacy_rows']} sale lines, Jan–Jun 2026"),
+         f"{counts['legacy_rows']} sale lines, {s['period']}"),
         ("Migrated rows", f"{counts['migrated_rows']:,}",
-         f"{counts['dropped_keys']} dropped, {counts['duplicate_keys']} duplicated"),
+         f"{counts['dropped_keys']} dropped, {counts['duplicate_keys']} duplicated, "
+         f"{counts.get('extra_keys', 0)} invented"),
         ("Legacy revenue", money(rev["legacy_revenue_pkr"]),
          "the source of truth"),
         ("Migrated revenue", money(rev["migrated_revenue_pkr"]),
@@ -93,7 +107,8 @@ def main():
          f"{rev['revenue_diff_pct']:.2f}% of legacy revenue"),
         ("Dropped revenue", money(rev["dropped_revenue_pkr"]),
          f"{rev['dropped_revenue_pct']:.2f}% of legacy revenue — "
-         f"above the {s['verdict_rule']['dropped_revenue_pct_limit']}% limit"),
+         f"{'above' if rev['dropped_revenue_pct'] > s['verdict_rule']['dropped_revenue_pct_limit'] else 'within'} "
+         f"the {s['verdict_rule']['dropped_revenue_pct_limit']}% limit"),
         ("Amounts changed", str(counts["amount_diffs"]),
          f"total absolute difference {money(rev['total_abs_amount_diff_pkr'])}"),
         ("Checksum mismatches", str(counts["checksum_mismatch"]),
@@ -132,7 +147,7 @@ def main():
     m_data = [m_header]
     for m in s["monthly"]:
         m_data.append([
-            Paragraph(f"{MONTH_NAMES[m['month'][5:]]} {m['month'][:4]}",
+            Paragraph(f"{month_name(m["month"])} {m['month'][:4]}",
                       styles["cellc"]),
             Paragraph(str(m["legacy_rows"]), styles["cellc"]),
             Paragraph(str(m["target_rows"]), styles["cellc"]),
@@ -164,8 +179,14 @@ def main():
     class_labels = {
         "dropped_row": "Dropped rows",
         "amount_altered": "Amount altered",
+        "qty_changed": "Qty changed",
         "truncated_text": "Truncated text",
         "duplicate_key": "Duplicate keys",
+        "extra_row": "Invented rows",
+        "field_changed": "Other field changed",
+        "text_changed": "Text changed",
+        "date_changed": "Date changed",
+        "unexplained_mismatch": "Unexplained mismatch",
         "type_drift": "Type drift (dates)",
     }
     d_header = [Paragraph("<b>Defect class</b>", styles["cellc"]),
@@ -175,17 +196,29 @@ def main():
     class_meaning = {
         "dropped_row": "Legacy lines that never arrived — the money is missing.",
         "amount_altered": "Migrated amount differs from legacy — the money is wrong.",
-        "truncated_text": "Product names cut to 12 characters — cosmetic, fix and re-run.",
-        "duplicate_key": "Key appears twice — revenue counted twice.",
+        "qty_changed": "Migrated quantity differs from legacy.",
+        "truncated_text": "Product names cut short — cosmetic, fix and re-run.",
+        "duplicate_key": "Key appears more than once — revenue counted again.",
+        "extra_row": "Target lines that were never in the legacy file.",
+        "field_changed": "Another field (channel/category/customer/price) changed.",
+        "text_changed": "Product text changed (not a simple truncation).",
+        "date_changed": "The sale date itself changed, not just its format.",
+        "unexplained_mismatch": "Checksum differs but no field differs.",
         "type_drift": "Dates stored as DD/MM/YYYY text — cosmetic, fix and re-run.",
     }
-    for key in ("dropped_row", "amount_altered", "truncated_text",
-                "duplicate_key", "type_drift"):
+    order = ["dropped_row", "amount_altered", "qty_changed",
+             "truncated_text", "duplicate_key", "extra_row",
+             "field_changed", "text_changed", "date_changed",
+             "unexplained_mismatch", "type_drift"]
+    present = [k for k in order if s["defects_by_class"].get(k)]
+    present += [k for k in s["defects_by_class"] if k not in order]
+    for key in present:
         d_data.append([
-            Paragraph(class_labels[key], styles["cell"]),
+            Paragraph(class_labels.get(
+                key, key.replace("_", " ").title()), styles["cell"]),
             Paragraph(f"<b>{s['defects_by_class'].get(key, 0)}</b>",
                       styles["cellc"]),
-            Paragraph(class_meaning[key], styles["cell"]),
+            Paragraph(class_meaning.get(key, ""), styles["cell"]),
         ])
     d_data.append([
         Paragraph("<b>TOTAL</b>", styles["cellb"]),
@@ -218,10 +251,11 @@ def main():
                  if m["legacy_rows"] == m["target_rows"]
                  and m["revenue_diff_pkr"] != 0), None)
     if trap is not None:
-        trap_text = (f"{FULL_MONTH_NAMES[trap['month'][5:]]} looks complete "
+        trap_text = (f"{full_month_name(trap["month"])} looks complete "
                      f"on row count ({trap['legacy_rows']} = "
-                     f"{trap['target_rows']}) and still lost "
-                     f"{money(trap['revenue_diff_pkr'])} — row counts alone "
+                     f"{trap['target_rows']}) and still "
+                     f"{'lost' if trap['revenue_diff_pkr'] < 0 else 'gained'} "
+                     f"{money(abs(trap['revenue_diff_pkr']))} — row counts alone "
                      f"would have passed it. That is why this pack "
                      f"reconciles money, not just rows.")
     else:
@@ -229,35 +263,43 @@ def main():
                      "every short month is short on rows too.")
     flow = [
         Paragraph("Beas Mart — post-migration sign-off report", styles["title"]),
-        Paragraph("Post-Migration Data Validation Pack  ·  January–June 2026  ·  "
+        Paragraph(f"Post-Migration Data Validation Pack  ·  {s['period']}  ·  "
                   "SAMPLE data — fictional general store, Faisalabad",
                   styles["sub"]),
         Paragraph(f"The move already happened, and the validation says: "
-                  f"do not sign off. Of {counts['legacy_rows']} legacy sale "
+                  f"{'do not sign off' if s['verdict'] == 'NO-GO' else 'sign off only after the fixes below' if s['verdict'] == 'CONDITIONAL GO' else 'sign off'}. "
+                  f"Of {counts['legacy_rows']} legacy sale "
                   f"lines, {counts['migrated_rows']} arrived in the new "
                   f"system — {counts['dropped_keys']} never arrived, "
-                  f"{counts['duplicate_keys']} arrived twice, "
+                  f"{counts['duplicate_keys']} keys arrived more than once, "
+                  f"{counts.get('extra_keys', 0)} rows were invented, "
                   f"{counts['amount_diffs']} arrived with a different "
                   f"amount, and {counts['checksum_mismatch']} of "
                   f"{counts['matched_keys']} matched rows fail the checksum. "
-                  f"The money is short {money(rev['revenue_diff_pkr'])} "
+                  f"The money gap is {money(rev['revenue_diff_pkr'])} "
                   f"({rev['revenue_diff_pct']:.2f}%).",
                   styles["body"]),
         verdict_table,
         Spacer(1, 3 * mm),
         kpi_table,
     ]
-    flow += section("1 · Why NO-GO — the three reasons",
+    flow += section(f"1 · Why {s['verdict']} — the reasons",
                     "<br/>".join(
                         f"{j}. {r}" for j, r in
                         enumerate(s["verdict_reasons"], start=1)))
-    flow += section("2 · Monthly reconciliation — every month is short",
+    short_months = sum(1 for m in s["monthly"]
+                       if m["revenue_diff_pkr"] < 0)
+    flow += section("2 · Monthly reconciliation — "
+                    + ("every month is short"
+                       if short_months == len(s["monthly"])
+                       else f"{short_months} of {len(s['monthly'])} "
+                            f"months are short"),
                     f"Row counts and revenue, legacy vs migrated, by month. "
                     f"The worst month is "
-                    f"{MONTH_NAMES[worst['month'][5:]]} "
+                    f"{month_name(worst["month"])} "
                     f"({worst['revenue_diff_pct']:+.2f}%, "
                     f"{money(worst['revenue_diff_pkr'])}), the best is "
-                    f"{MONTH_NAMES[best['month'][5:]]} "
+                    f"{month_name(best["month"])} "
                     f"({best['revenue_diff_pct']:+.2f}%). {trap_text}")
     flow.append(monthly_table)
     flow.append(Image(str(ROOT / "outputs" / "monthly_variance.png"),
@@ -266,15 +308,17 @@ def main():
                     f"Legacy revenue {money(rev['legacy_revenue_pkr'])} "
                     f"minus dropped {money(rev['dropped_revenue_pkr'])} "
                     f"plus amount deltas {money(rev['amount_delta_sum_pkr'])} "
-                    f"plus duplicates counted twice "
-                    f"{money(rev['duplicate_revenue_pkr'])} equals migrated "
+                    f"plus duplicate copies "
+                    f"{money(rev['duplicate_revenue_pkr'])} "
+                    f"plus invented rows "
+                    f"{money(rev.get('extra_revenue_pkr', 0))} equals migrated "
                     f"revenue {money(rev['migrated_revenue_pkr'])} — the "
                     f"bridge closes to the rupee, so every rupee of the gap "
                     f"is explained, not just measured.")
     flow.append(Image(str(ROOT / "outputs" / "revenue_bridge.png"),
                       width=490, height=215))
     flow += section(f"4 · The defects — {counts['total_defects']}, every one named",
-                    "Five classes. Red blocks sign-off; amber is cosmetic "
+                    f"{len(present)} classes. Red blocks sign-off; amber is cosmetic "
                     "but still has to be fixed and re-run, because a system "
                     "that truncates names and drifts dates will do it again "
                     "on the next load.")
@@ -292,9 +336,11 @@ def main():
                     "coverage, value diffs, per-row sha256 checksum, "
                     "month × category). The verdict rule is code in "
                     "src/reconcile.py: NO-GO if dropped revenue exceeds "
-                    "0.5% of legacy revenue, or any amount differs, or any "
-                    "key is duplicated; CONDITIONAL GO if only cosmetic "
-                    "defects remain; GO only on zero defects. The same "
+                    "0.5% of legacy revenue, or any amount or qty differs, "
+                    "or any key is duplicated, or rows were invented, or "
+                    "any other field changed; CONDITIONAL GO if defects "
+                    "remain but none blocks sign-off; GO only on zero "
+                    "defects. The same "
                     "numbers appear as live formulas in the Excel workbook, "
                     "and src/checks.py recomputes all of them independently "
                     "from the raw files — including re-finding the exact "
@@ -319,7 +365,8 @@ def main():
                             author="Muhammad Hashir")
     doc.build(flow)
     print(f"wrote {OUT.name}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

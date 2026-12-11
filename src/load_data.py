@@ -39,10 +39,58 @@ def run_sql_file(conn, path):
         conn.executescript(f.read())
 
 
-def load_staging(conn, table, csv_path):
+COLUMNS = ["sale_id", "sale_date", "order_id", "customer_id", "channel",
+           "product", "category", "qty", "unit_price_pkr",
+           "line_amount_pkr"]
+
+
+def read_input(csv_path, label):
+    """Read + validate one input file BEFORE the database is touched,
+    so a missing or malformed client file fails cleanly and never
+    destroys the previous good database."""
+    if not csv_path.exists():
+        print(f"FAIL: {label} file not found: {csv_path}")
+        return None
     with open(csv_path, newline="") as f:
-        rows = list(csv.DictReader(f))
-    cols = list(rows[0])
+        reader = csv.DictReader(f)
+        if reader.fieldnames != COLUMNS:
+            print(f"FAIL: {label} header is {reader.fieldnames}, "
+                  f"expected {COLUMNS}")
+            return None
+        rows = list(reader)
+    if not rows:
+        print(f"FAIL: {label} file has no data rows: {csv_path}")
+        return None
+    for i, r in enumerate(rows, start=2):
+        if any(r[c] is None or str(r[c]).strip() == "" for c in COLUMNS):
+            print(f"FAIL: {label} line {i} has an empty field")
+            return None
+        try:
+            int(r["qty"]); float(r["unit_price_pkr"])
+            float(r["line_amount_pkr"])
+        except ValueError:
+            print(f"FAIL: {label} line {i} has a non-numeric "
+                  f"qty/price/amount")
+            return None
+        iso, month, _fmt = parse_month(r["sale_date"])
+        if iso is None:
+            print(f"FAIL: {label} line {i} sale_date {r['sale_date']!r} "
+                  f"is neither ISO YYYY-MM-DD nor DD/MM/YYYY")
+            return None
+        if label == "legacy" and r["sale_date"] != iso:
+            print(f"FAIL: legacy line {i} sale_date {r['sale_date']!r} "
+                  f"is not ISO YYYY-MM-DD (the source of truth must be)")
+            return None
+    if label == "legacy":
+        ids = [r["sale_id"] for r in rows]
+        if len(set(ids)) != len(ids):
+            print("FAIL: legacy file has duplicate sale_id keys")
+            return None
+    return rows
+
+
+def load_staging(conn, table, rows):
+    cols = COLUMNS
     placeholders = ", ".join("?" * (len(cols) + 1))
     conn.executemany(
         f"INSERT INTO {table} (row_no, {', '.join(cols)}) "
@@ -75,16 +123,21 @@ def parse_month(date_text):
 
 
 def main():
+    legacy_rows = read_input(ROOT / "data" / "raw" / "legacy_sales.csv",
+                             "legacy")
+    target_rows = read_input(ROOT / "data" / "raw" / "migrated_sales.csv",
+                             "migrated")
+    if legacy_rows is None or target_rows is None:
+        return 1
     DB.parent.mkdir(parents=True, exist_ok=True)
-    if DB.exists():
-        DB.unlink()
-    conn = sqlite3.connect(DB)
+    tmp_db = DB.with_suffix(".db.tmp")
+    if tmp_db.exists():
+        tmp_db.unlink()
+    conn = sqlite3.connect(tmp_db)
     try:
         run_sql_file(conn, ROOT / "data" / "schema.sql")
-        legacy_rows = load_staging(
-            conn, "staging_legacy", ROOT / "data" / "raw" / "legacy_sales.csv")
-        target_rows = load_staging(
-            conn, "staging_target", ROOT / "data" / "raw" / "migrated_sales.csv")
+        load_staging(conn, "staging_legacy", legacy_rows)
+        load_staging(conn, "staging_target", target_rows)
 
         for r in legacy_rows:
             conn.execute(
@@ -126,11 +179,14 @@ def main():
                          "05_monthly_recon.sql"):
             run_sql_file(conn, ROOT / "sql" / sql_file)
         conn.commit()
-    except Exception:
+    except Exception as exc:
         conn.rollback()
-        raise
-    finally:
         conn.close()
+        tmp_db.unlink(missing_ok=True)
+        print(f"FAIL: could not build {DB.name}: {exc}")
+        return 1
+    conn.close()
+    tmp_db.replace(DB)
 
     print(f"loaded: {len(legacy_rows)} legacy rows, "
           f"{len(target_rows)} target rows -> {DB.name}")

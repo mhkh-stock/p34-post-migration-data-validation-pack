@@ -90,6 +90,15 @@ def main():
     ]
     for f in expected:
         check(f"file exists: {f}", (ROOT / f).exists())
+    missing = [f for f in expected if not (ROOT / f).exists()]
+    if missing:
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        print("FAILURES:")
+        for f in FAILURES:
+            print(f"  - {f}")
+        print("Rebuild first: generate_data -> load_data -> reconcile "
+              "-> build_charts -> build_workbook -> build_report")
+        return 1
 
     # ================= 2. Raw CSVs =================
     legacy = read_csv("legacy_sales.csv")
@@ -516,7 +525,7 @@ def main():
     cov = wb["Verdict"]
     check("workbook: Verdict C5 is the verdict text",
           cov["C5"].value == "NO-GO", str(cov["C5"].value))
-    for cell in ("C7", "C8", "C9", "C10", "C11", "C12", "C13", "C17", "C18"):
+    for cell in ("C7", "C8", "C9", "C10", "C11", "C12", "C13", "C17", "C18", "C19"):
         check(f"workbook: Verdict {cell} is a live formula",
               isinstance(cov[cell].value, str) and cov[cell].value.startswith("="),
               str(cov[cell].value))
@@ -540,12 +549,12 @@ def main():
           and "INDEX" in cov["E15"].value and "MATCH" in cov["E15"].value)
     check("workbook: Verdict has 2 embedded chart images",
           len(cov._images) == 2, str(len(cov._images)))
-    check("workbook: Verdict C27 (dropped count) is a COUNTIF",
-          isinstance(cov["C27"].value, str) and "COUNTIF" in cov["C27"].value)
-    check("workbook: Verdict E27 (dropped impact) is a SUMIF",
-          isinstance(cov["E27"].value, str) and "SUMIF" in cov["E27"].value)
-    check("workbook: Verdict C32 (total defects) is a SUM formula",
-          isinstance(cov["C32"].value, str) and cov["C32"].value.startswith("=SUM("))
+    check("workbook: Verdict C28 (dropped count) is a COUNTIF",
+          isinstance(cov["C28"].value, str) and "COUNTIF" in cov["C28"].value)
+    check("workbook: Verdict E28 (dropped impact) is a SUMIF",
+          isinstance(cov["E28"].value, str) and "SUMIF" in cov["E28"].value)
+    check("workbook: Verdict C33 (total defects) is a SUM formula",
+          isinstance(cov["C33"].value, str) and cov["C33"].value.startswith("=SUM("))
     rr = wb["Rowcount Recon"]
     for cell in ("D2", "G2", "H2", "B8", "E8", "G8", "H8"):
         check(f"workbook: Rowcount Recon {cell} is a live formula",
@@ -588,10 +597,17 @@ def main():
     if recalc_dir.exists():
         shutil.rmtree(recalc_dir)
     recalc_dir.mkdir()
+    if shutil.which("soffice") is None:
+        check("libreoffice recalc ran", False, "soffice not on PATH")
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     r = subprocess.run(["soffice", "--headless", "--calc", "--convert-to",
                         "xlsx", "--outdir", str(recalc_dir), str(XLSX)],
                        capture_output=True, text=True, timeout=180)
     check("libreoffice recalc ran", r.returncode == 0, r.stderr.strip()[:200])
+    if r.returncode != 0 or not (recalc_dir / XLSX.name).exists():
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     wb2 = load_workbook(recalc_dir / XLSX.name, data_only=True)
     v2, rr2, mc2 = wb2["Verdict"], wb2["Rowcount Recon"], wb2["Monthly x Category"]
     kc2, vd2, ch2, de2 = (wb2["Key Coverage"], wb2["Value Diffs"],
@@ -624,26 +640,26 @@ def main():
           str(v2["C17"].value))
     check("recalc: Verdict total defects = 32", v2["C18"].value == 32,
           str(v2["C18"].value))
-    check("recalc: Verdict dropped count (COUNTIF) = 12", v2["C27"].value == 12,
-          str(v2["C27"].value))
-    check("recalc: Verdict amount-altered count = 8", v2["C28"].value == 8,
+    check("recalc: Verdict dropped count (COUNTIF) = 12", v2["C28"].value == 12,
           str(v2["C28"].value))
-    check("recalc: Verdict truncated count = 6", v2["C29"].value == 6,
+    check("recalc: Verdict amount-altered count = 8", v2["C29"].value == 8,
           str(v2["C29"].value))
-    check("recalc: Verdict duplicate count = 2", v2["C30"].value == 2,
+    check("recalc: Verdict truncated count = 6", v2["C30"].value == 6,
           str(v2["C30"].value))
-    check("recalc: Verdict type-drift count = 4", v2["C31"].value == 4,
+    check("recalc: Verdict duplicate count = 2", v2["C31"].value == 2,
           str(v2["C31"].value))
-    check("recalc: Verdict defect total = 32", v2["C32"].value == 32,
+    check("recalc: Verdict type-drift count = 4", v2["C32"].value == 4,
           str(v2["C32"].value))
+    check("recalc: Verdict defect total = 32", v2["C33"].value == 32,
+          str(v2["C33"].value))
     check("recalc: Verdict dropped impact (SUMIF) = -91,724",
-          close(v2["E27"].value, -91_724.0), str(v2["E27"].value))
+          close(v2["E28"].value, -91_724.0), str(v2["E28"].value))
     check("recalc: Verdict amount impact (SUMIF) = -1,985",
-          close(v2["E28"].value, -1_985.0), str(v2["E28"].value))
+          close(v2["E29"].value, -1_985.0), str(v2["E29"].value))
     check("recalc: Verdict duplicate impact (SUMIF) = 8,964",
-          close(v2["E30"].value, 8_964.0), str(v2["E30"].value))
+          close(v2["E31"].value, 8_964.0), str(v2["E31"].value))
     check("recalc: Verdict signed impact total = -84,745",
-          close(v2["E32"].value, -84_745.0), str(v2["E32"].value))
+          close(v2["E33"].value, -84_745.0), str(v2["E33"].value))
     for i, month in enumerate([f"2026-{m:02d}" for m in range(1, 7)]):
         row = i + 2
         check(f"recalc: Rowcount {month} rows",
@@ -695,6 +711,11 @@ def main():
     check("pdf: exists and is over 20 KB",
           PDF.exists() and PDF.stat().st_size > 20_000,
           f"{PDF.stat().st_size} bytes" if PDF.exists() else "missing")
+    if shutil.which("pdfinfo") is None or shutil.which("pdftotext") is None:
+        check("pdf tools available (pdfinfo/pdftotext)", False,
+              "poppler tools not on PATH")
+        print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")
+        return 1
     r = subprocess.run(["pdfinfo", str(PDF)], capture_output=True, text=True)
     pages = [ln for ln in r.stdout.splitlines() if ln.startswith("Pages:")]
     n_pages = int(pages[0].split(":")[1]) if pages else 0
@@ -778,7 +799,7 @@ def main():
           str(kc["A1"].value))
     check("regression: Key Coverage duplicate title carries the DB count",
           kc["A17"].value
-          == f"DUPLICATE KEYS — keys appearing twice in the target ({n_dup})",
+          == f"DUPLICATE KEYS — keys appearing more than once in the target ({n_dup})",
           str(kc["A17"].value))
     dd = wb["Data Dictionary"]
     dd_text = " ".join(str(c.value) for row in dd.iter_rows()
@@ -794,6 +815,83 @@ def main():
           f"({n_dropped} dropped, {n_dup} duplicated)"
           in " ".join(str(c.value) for row in cov.iter_rows()
                       for c in row if c.value))
+
+    # ================= 12. Round-2 regression locks =================
+    # Invented rows, qty-only and other-field changes, a small drop,
+    # triple duplicates, months beyond June and a new category must
+    # all be caught / handled — never GO, never a crash, never the
+    # sample's shape silently imposed on a client's files.
+    check("regression: summary counts invented rows (0 in sample)",
+          s["counts"].get("extra_keys") == 0)
+    check("regression: summary extra revenue is 0 in sample",
+          s["revenue"].get("extra_revenue_pkr") == 0)
+    check("regression: bridge closes incl. invented rows",
+          close(s["revenue"]["legacy_revenue_pkr"]
+                - s["revenue"]["dropped_revenue_pkr"]
+                + s["revenue"]["amount_delta_sum_pkr"]
+                + s["revenue"]["duplicate_revenue_pkr"]
+                + s["revenue"].get("extra_revenue_pkr", 0),
+                s["revenue"]["migrated_revenue_pkr"]))
+    check("regression: period is computed from the months",
+          s["period"] == "January–June 2026", s["period"])
+    check("regression: fix list names this run's counts",
+          "12 dropped" in s["fix_list"][0]
+          and "900 keys" in s["fix_list"][0], s["fix_list"][0])
+    for lit in ("12 dropped lines (2 per month)",
+                "confirm all 900 keys",
+                "legacy_sales.csv (900 lines",
+                "migrated_sales.csv (890 lines"):
+        check(f"regression: reconcile.py has no typed {lit!r}",
+              lit not in recon_src)
+    for lit in ('"Jan", "Feb"', "Dropped\\n12 lines",
+                "Every month is short. {worst_name}"):
+        check(f"regression: build_charts.py has no typed {lit!r}",
+              lit not in charts_src)
+    for lit in ("January–June 2026",
+                "Monthly reconciliation — every month is short",
+                "Five classes", "above the"):
+        check(f"regression: build_report.py has no typed {lit!r}",
+              lit not in report_src)
+    for lit in ("January–June 2026", "2 per month, every month",
+                "average of the 6 monthly", "A3:A34", "H2:H7",
+                "Every number below is a live formula"):
+        check(f"regression: build_workbook.py has no typed {lit!r}",
+              lit not in wb_src)
+    sql02 = (ROOT / "sql" / "02_key_coverage.sql").read_text()
+    check("regression: sql/02 builds recon_extra_keys",
+          "recon_extra_keys" in sql02)
+    n_extra = conn.execute(
+        "SELECT COUNT(*) FROM recon_extra_keys").fetchone()[0]
+    check("regression: recon_extra_keys is empty on the sample",
+          n_extra == 0, str(n_extra))
+    # classify_mismatch covers every field and always returns a list
+    sys.path.insert(0, str(ROOT / "src"))
+    import reconcile as recon_mod
+    base = {"line_amount_pkr": 100.0, "qty": 1, "product": "Tea 500g",
+            "sale_date": "2026-01-01", "sale_date_raw": "2026-01-01",
+            "sale_date_iso": "2026-01-01", "order_id": "O1",
+            "customer_id": "C1", "channel": "Store",
+            "category": "Groceries", "unit_price_pkr": 100.0}
+    changed = dict(base, channel="Phone")
+    causes = recon_mod.classify_mismatch(base, changed)
+    check("regression: channel change classifies as field_changed",
+          causes and causes[0][0] == "field_changed", str(causes))
+    changed = dict(base, qty=2)
+    causes = recon_mod.classify_mismatch(base, changed)
+    check("regression: qty change classifies as qty_changed",
+          causes and causes[0][0] == "qty_changed", str(causes))
+    changed = dict(base, sale_date_raw="02/01/2026",
+                   sale_date_iso="2026-01-02")
+    causes = recon_mod.classify_mismatch(base, changed)
+    check("regression: real date change is date_changed, not drift",
+          causes and causes[0][0] == "date_changed", str(causes))
+    check("regression: Key Coverage invented-rows section exists",
+          "INVENTED ROWS" in " ".join(
+              str(c.value) for row in kc.iter_rows() for c in row
+              if c.value))
+    check("regression: Verdict A3 does not overclaim live formulas",
+          "KPI values below are live formulas" in str(cov["A3"].value),
+          str(cov["A3"].value))
 
     conn.close()
     print(f"\n{CHECKS - len(FAILURES)}/{CHECKS} checks passed")

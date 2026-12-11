@@ -23,7 +23,7 @@ prove the pack re-finds exactly those 32, no more, no fewer.
 |---|---|---|
 | Dropped rows | 12 | 2 per month — legacy lines that never arrived |
 | Amount altered | 8 | `line_amount_pkr` changed; `unit_price_pkr` untouched, so amount ≠ qty × price |
-| Truncated text | 6 | Product names cut to 12 characters |
+| Truncated text | 6 | Product names cut to at most 12 characters |
 | Duplicate keys | 2 | Both in April — the same `sale_id` twice, exact copies |
 | Type drift | 4 | `sale_date` stored as DD/MM/YYYY text instead of ISO |
 
@@ -32,7 +32,8 @@ prove the pack re-finds exactly those 32, no more, no fewer.
 - **900 legacy rows → 890 migrated rows · 12 dropped · 2 duplicated**
 - **Legacy revenue PKR 9,584,680 → migrated PKR 9,499,935 — gap PKR −84,745 (−0.88%)**
 - The gap decomposes exactly: − dropped PKR 91,724 + amount deltas
-  PKR −1,985 + duplicates counted twice PKR 8,964 = PKR −84,745.
+  PKR −1,985 + duplicate copies PKR 8,964 + invented rows PKR 0
+  = PKR −84,745.
 - **Dropped revenue is 0.96% of legacy revenue** — above the 0.5%
   limit, so the verdict is NO-GO on that ground alone.
 - **8 amounts changed** (total absolute difference PKR 4,145) — a

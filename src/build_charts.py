@@ -2,8 +2,9 @@
 
   monthly_variance.png   — legacy vs migrated revenue by month,
                            with the variance % on each month
-  defect_breakdown.png   — the 32 defects by class (dropped, amount,
-                           truncated, duplicate, type drift)
+  defect_breakdown.png   — the defects by class (dropped, amount,
+                           truncated, duplicate, type drift, and any
+                           other class the reconciliation found)
   revenue_bridge.png     — the money bridge: legacy revenue minus
                            dropped, plus amount deltas, plus duplicates
                            counted twice, equals migrated revenue
@@ -12,7 +13,9 @@ Every number comes from outputs/reconciliation_summary.json (which
 comes from the DB) — nothing is typed here.
 Usage:  python3 src/build_charts.py
 """
+import calendar
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -49,12 +52,25 @@ def pkr_m(x, _pos=None):
     return f"PKR {x / 1_000:.0f}k"
 
 
+def month_label(month):
+    return calendar.month_abbr[int(month[5:])]
+
+
 def main():
-    s = json.loads((ROOT / "outputs" / "reconciliation_summary.json").read_text())
+    summary_path = ROOT / "outputs" / "reconciliation_summary.json"
+    if not summary_path.exists():
+        print("FAIL: outputs/reconciliation_summary.json not found — "
+              "run src/load_data.py and src/reconcile.py first")
+        return 1
+    s = json.loads(summary_path.read_text())
     monthly = s["monthly"]
     rev = s["revenue"]
-    labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
-    short = [m["month"][5:] + "/26" for m in monthly]
+    if not monthly:
+        print("FAIL: summary has no monthly rows to chart")
+        return 1
+    labels = [month_label(m["month"]) for m in monthly]
+    short = [m["month"][5:] + "/" + m["month"][2:4] for m in monthly]
+    period = s.get("period", "")
 
     # ---- 1. monthly variance: legacy vs migrated revenue ----
     import numpy as np
@@ -71,7 +87,7 @@ def main():
     ax.yaxis.set_major_formatter(FuncFormatter(pkr_m))
     ax.set_ylabel("Revenue")
     ax.set_ylim(0, max(leg) * 1.18)
-    ax.set_title("Beas Mart — legacy vs migrated revenue by month (SAMPLE, Jan–Jun 2026)")
+    ax.set_title(f"Beas Mart — legacy vs migrated revenue by month (SAMPLE, {period})")
     ax.grid(axis="y", color=LIGHT, lw=0.8)
     ax.set_axisbelow(True)
     for sp in ("top", "right"):
@@ -82,12 +98,15 @@ def main():
     # Worst month, from the data — never typed: a re-run on other files
     # must label its own worst month.
     worst = min(monthly, key=lambda m: m["revenue_diff_pct"])
-    worst_name = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"][int(worst["month"][5:]) - 1]
+    worst_name = month_label(worst["month"])
     # U+2212 minus, as the shipped chart used — the per-month labels
     # above keep the plain hyphen from the format string.
     worst_pct = f"{worst['revenue_diff_pct']:+.2f}%".replace("-", "−")
+    short_months = sum(1 for m in monthly if m["revenue_diff_pkr"] < 0)
+    lead = ("Every month is short. " if short_months == len(monthly)
+            else f"{short_months} of {len(monthly)} months are short. ")
     ax.text(0.01, 0.94,
-            f"Every month is short. {worst_name} is worst: "
+            f"{lead}{worst_name} is worst: "
             f"{worst_pct} "
             f"(PKR {abs(worst['revenue_diff_pkr']):,.0f}).",
             transform=ax.transAxes, fontsize=9, color=RED, fontweight="bold",
@@ -99,11 +118,30 @@ def main():
     plt.close(fig)
 
     # ---- 2. defect breakdown ----
-    classes = [("Dropped rows", s["defects_by_class"].get("dropped_row", 0), RED),
-               ("Amount altered", s["defects_by_class"].get("amount_altered", 0), RED),
-               ("Truncated text", s["defects_by_class"].get("truncated_text", 0), AMBER),
-               ("Duplicate keys", s["defects_by_class"].get("duplicate_key", 0), RED),
-               ("Type drift (dates)", s["defects_by_class"].get("type_drift", 0), AMBER)]
+    class_style = {
+        "dropped_row": ("Dropped rows", RED),
+        "amount_altered": ("Amount altered", RED),
+        "qty_changed": ("Qty changed", RED),
+        "extra_row": ("Invented rows", RED),
+        "field_changed": ("Other field changed", RED),
+        "text_changed": ("Text changed", RED),
+        "date_changed": ("Date changed", RED),
+        "unexplained_mismatch": ("Unexplained mismatch", RED),
+        "truncated_text": ("Truncated text", AMBER),
+        "duplicate_key": ("Duplicate keys", RED),
+        "type_drift": ("Type drift (dates)", AMBER),
+    }
+    order = ["dropped_row", "amount_altered", "qty_changed",
+             "truncated_text", "duplicate_key", "extra_row",
+             "field_changed", "text_changed", "date_changed",
+             "unexplained_mismatch", "type_drift"]
+    present = [k for k in order if s["defects_by_class"].get(k)]
+    present += [k for k in s["defects_by_class"] if k not in order]
+    if not present:
+        present = ["dropped_row"]
+    classes = [(class_style.get(k, (k.replace("_", " ").title(), RED))[0],
+                s["defects_by_class"].get(k, 0),
+                class_style.get(k, ("", RED))[1]) for k in present]
     names = [c[0] for c in classes]
     counts = [c[1] for c in classes]
     colors = [c[2] for c in classes]
@@ -114,8 +152,8 @@ def main():
     ax.set_yticklabels(names)
     ax.invert_yaxis()
     ax.set_xlabel("Defects found")
-    ax.set_xlim(0, max(counts) * 1.25)
-    ax.set_title(f"{s['counts']['total_defects']} defects found — {s['verdict']} (SAMPLE, Jan–Jun 2026)")
+    ax.set_xlim(0, max(max(counts) * 1.25, 1))
+    ax.set_title(f"{s['counts']['total_defects']} defects found — {s['verdict']} (SAMPLE, {period})")
     ax.grid(axis="x", color=LIGHT, lw=0.8)
     ax.set_axisbelow(True)
     for sp in ("top", "right"):
@@ -133,10 +171,13 @@ def main():
 
     # ---- 3. revenue bridge ----
     steps = [("Legacy\nrevenue", rev["legacy_revenue_pkr"], NAVY),
-             ("Dropped\n12 lines", -rev["dropped_revenue_pkr"], RED),
+             (f"Dropped\n{s['counts']['dropped_keys']} lines",
+              -rev["dropped_revenue_pkr"], RED),
              ("Amount\ndeltas (net)", rev["amount_delta_sum_pkr"], RED),
-             ("Duplicates\ncounted twice", rev["duplicate_revenue_pkr"], AMBER),
-             ("Migrated\nrevenue", rev["migrated_revenue_pkr"], TEAL)]
+             ("Duplicate\ncopies", rev["duplicate_revenue_pkr"], AMBER)]
+    if rev.get("extra_revenue_pkr"):
+        steps.append(("Invented\nrows", rev["extra_revenue_pkr"], RED))
+    steps.append(("Migrated\nrevenue", rev["migrated_revenue_pkr"], TEAL))
     names = [st[0] for st in steps]
     vals = [st[1] for st in steps]
     cols = [st[2] for st in steps]
@@ -166,7 +207,8 @@ def main():
     for name in ("monthly_variance.png", "defect_breakdown.png",
                  "revenue_bridge.png"):
         print(f"wrote {name}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

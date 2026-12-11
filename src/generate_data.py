@@ -78,7 +78,7 @@ N_AMOUNT_ALTERED = 8
 N_TRUNCATED = 6
 N_DUPLICATED = 2
 N_TYPE_DRIFT = 4
-TRUNCATE_TO = 12        # product names cut to 12 characters
+TRUNCATE_TO = 12        # product names cut to at most 12 chars (rstripped)
 
 
 def main():
